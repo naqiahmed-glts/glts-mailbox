@@ -62,6 +62,7 @@ export async function startFakeR2(port = 0) {
     const key = url.pathname.replace(/^\/test-bucket\//, "");
     const stored = files.get(key);
     if (method === "PUT") {
+      if (request.headers["content-length"] === undefined) return send(411, {}, "<Error><Code>MissingContentLength</Code></Error>");
       files.set(key, body);
       return send(200, { ETag: `"${createHash("md5").update(body).digest("hex")}"` });
     }

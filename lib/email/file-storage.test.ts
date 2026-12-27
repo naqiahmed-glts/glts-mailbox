@@ -28,6 +28,21 @@ test("both storages keep, find and remove files", async (t) => {
   await assert.rejects(async () => folderStorage().read("../secret"), /Invalid/);
 });
 
+test("larger files are sent with their length, also through Next.js's fetch", async (t) => {
+  const fake = await startFakeR2();
+  t.after(fake.close);
+  // Next.js replaces fetch and passes the body of a Request object on as a stream.
+  const original = globalThis.fetch;
+  t.after(() => void (globalThis.fetch = original));
+  globalThis.fetch = (input, init) =>
+    input instanceof Request
+      ? original(input.url, { method: input.method, headers: input.headers, body: input.body, duplex: "half" } as RequestInit)
+      : original(input, init);
+  const content = new Uint8Array(300_000).fill(7);
+  await r2Storage(fake.config).write("aa/bb", content);
+  assert.equal(fake.files.get("aa/bb")?.byteLength, content.byteLength);
+});
+
 test("the same content is uploaded once, under its hash", async (t) => {
   const fake = await startFakeR2();
   t.after(fake.close);

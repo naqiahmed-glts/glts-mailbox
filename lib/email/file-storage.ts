@@ -45,12 +45,27 @@ export function folderStorage(): FileStorage {
   };
 }
 
+type StorageRequest = { method: string; headers?: Record<string, string>; body?: Uint8Array<ArrayBuffer> };
+
+const RETRIES = 3;
+
 export function r2Storage({ endpoint, bucket, accessKeyId, secretAccessKey }: R2Config): FileStorage {
-  const client = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto", retries: 3 });
+  const client = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto" });
   const address = (key: string) => `${endpoint}/${bucket}/${key}`;
 
-  async function request(key: string, init: RequestInit, allowed: number[] = []) {
-    const response = await client.fetch(address(key), { ...init, signal: AbortSignal.timeout(60_000) });
+  async function send(key: string, { method, headers, body }: StorageRequest): Promise<Response> {
+    for (let attempt = 0; ; attempt += 1) {
+      const signed = await client.sign(address(key), { method, headers });
+      // Not fetch(signed): Next.js sends the body of a Request object as a stream
+      // without its length, and R2 refuses that (411) for all but small files.
+      const response = await fetch(signed.url, { method, headers: signed.headers, body, signal: AbortSignal.timeout(60_000) });
+      if (attempt === RETRIES || (response.status < 500 && response.status !== 429)) return response;
+      await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt));
+    }
+  }
+
+  async function request(key: string, init: StorageRequest, allowed: number[] = []) {
+    const response = await send(key, init);
     if (response.ok || allowed.includes(response.status)) return response;
     // The code (e.g. AccessDenied) says what to fix; the rest may repeat request details.
     const code = /<Code>(\w+)<\/Code>/.exec(await response.text())?.[1] ?? "";
