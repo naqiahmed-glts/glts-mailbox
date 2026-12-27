@@ -1,8 +1,39 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { emails, type EmailAttachment } from "@/lib/db/schema";
+import { emails, emailStates, type EmailAttachment } from "@/lib/db/schema";
+import { attachmentsFromJson } from "@/lib/attachments";
 import { parseJsonArray } from "@/lib/utils";
 import { inMailbox } from "./mailboxes";
+import { stateOf, withState } from "./state";
+
+type FileFields = { attachments: string; inlineImages: string | null };
+
+/** Every file of an imported email that is kept in the attachment store. */
+export function storedFiles(email: FileFields): EmailAttachment[] {
+  return [...attachmentsFromJson(email.attachments), ...attachmentsFromJson(email.inlineImages ?? "[]")].filter(
+    (item) => item.file,
+  );
+}
+
+/** Point "cid:…" images at the stored files. */
+export function resolveInlineImages(html: string | null, emailId: string, inlineImages: string | null): string | null {
+  if (!html || !inlineImages) return html;
+  const images = new Map(attachmentsFromJson(inlineImages).map((image) => [image.contentId?.toLowerCase(), image.id]));
+  return html.replace(/(["'(])\s*cid:([^"')\s>]+)/gi, (match, before: string, raw: string) => {
+    const id = images.get(cidKey(raw));
+    return id ? `${before}/api/attachments/${emailId}/${id}` : match;
+  });
+}
+
+/** Normalize a content id from HTML or a MIME header for comparison. */
+export function cidKey(value: string): string {
+  const bare = value.replace(/&amp;/g, "&").replace(/^<|>$/g, "");
+  try {
+    return decodeURIComponent(bare).toLowerCase();
+  } catch {
+    return bare.toLowerCase();
+  }
+}
 
 export function serializeEmail(email: typeof emails.$inferSelect) {
   return {
@@ -18,10 +49,13 @@ export function serializeEmail(email: typeof emails.$inferSelect) {
     cc: parseJsonArray(email.cc),
     bcc: parseJsonArray(email.bcc),
     subject: email.subject,
-    html: email.html,
+    html: resolveInlineImages(email.html, email.id, email.inlineImages),
     text: email.text,
     snippet: email.snippet,
-    attachments: JSON.parse(email.attachments) as EmailAttachment[],
+    attachments: attachmentsFromJson(email.attachments).map(
+      ({ file, ...item }): EmailAttachment =>
+        file ? { ...item, downloadUrl: `/api/attachments/${email.id}/${item.id}` } : item,
+    ),
     isRead: email.isRead,
     isStarred: email.isStarred,
     isArchived: email.isArchived,
@@ -30,31 +64,23 @@ export function serializeEmail(email: typeof emails.$inferSelect) {
   };
 }
 
-/** Thread messages, limited to one mailbox when given (the CLI reads across all). */
+/** Thread messages as one mailbox sees them; without a mailbox, all of them (the CLI). */
 export async function getThreadEmails(threadId: string, mailbox?: string) {
-  return db
+  if (!mailbox) return db.select().from(emails).where(eq(emails.threadId, threadId)).orderBy(emails.createdAt);
+  const rows = await db
     .select()
     .from(emails)
-    .where(and(eq(emails.threadId, threadId), mailbox ? inMailbox(mailbox) : undefined))
+    .leftJoin(emailStates, stateOf(mailbox))
+    .where(and(eq(emails.threadId, threadId), inMailbox(mailbox)))
     .orderBy(emails.createdAt);
+  return rows.map((row) => withState(row.emails, row.email_states));
 }
 
 export async function getMailboxEmail(id: string, mailbox: string) {
-  return db.query.emails.findFirst({
-    where: and(eq(emails.id, id), inMailbox(mailbox)),
-  });
-}
-
-export async function markThreadRead(threadId: string, mailbox: string) {
-  await db
-    .update(emails)
-    .set({ isRead: true })
-    .where(and(eq(emails.threadId, threadId), inMailbox(mailbox)));
-}
-
-export async function markThreadUnread(threadId: string, mailbox: string) {
-  await db
-    .update(emails)
-    .set({ isRead: false })
-    .where(and(eq(emails.threadId, threadId), inMailbox(mailbox)));
+  const [row] = await db
+    .select()
+    .from(emails)
+    .leftJoin(emailStates, stateOf(mailbox))
+    .where(and(eq(emails.id, id), inMailbox(mailbox)));
+  return row && withState(row.emails, row.email_states);
 }

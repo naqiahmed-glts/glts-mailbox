@@ -13,7 +13,8 @@
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "db:backfill": "tsx scripts/backfill-mailboxes.ts"
+    "db:backfill": "tsx scripts/backfill-mailboxes.ts",
+    "import:mail": "node --env-file-if-exists=.env --import tsx scripts/import-backup.ts"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^2.0.35",
@@ -37,6 +38,7 @@
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
+    "postal-mime": "^4.3.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
     "typescript": "^5"

@@ -5,7 +5,8 @@ import type { EmailAction } from "@/lib/types";
 export type UndoState = {
   label: string;
   threadIds: string[];
-  undoAction: EmailAction;
+  /** Leave out for a plain confirmation without an Undo button. */
+  undoAction?: EmailAction;
 };
 
 type UndoToastProps = {
@@ -21,13 +22,15 @@ export function UndoToast({ state, onUndo, onDismiss }: UndoToastProps) {
     <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-50 flex justify-center px-4">
       <div className="motion-slide-up pointer-events-auto flex max-w-full items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-800 shadow-xl shadow-black/10 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
         <span className="min-w-0 truncate">{state.label}</span>
-        <button
-          type="button"
-          onClick={onUndo}
-          className="inline-flex min-h-9 shrink-0 items-center font-medium text-blue-800 underline underline-offset-2 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
-        >
-          Undo
-        </button>
+        {state.undoAction ? (
+          <button
+            type="button"
+            onClick={onUndo}
+            className="inline-flex min-h-9 shrink-0 items-center font-medium text-blue-800 underline underline-offset-2 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300"
+          >
+            Undo
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={onDismiss}

@@ -112,6 +112,17 @@ ngrok http 3000
 5. Select a thread to read and reply — your signature is appended automatically
 6. Use **Draft reply** or **Draft message** when composing to generate an editable AI draft (requires `DEEPSEEK_API_KEY`)
 
+### Importing old mailboxes
+
+`npm run import:mail -- <backup data folder>` loads backups made by `titan-backup/backup.py` into the local database. Add `--dry-run` to only count.
+
+- Safe to repeat after a newer backup: only new emails are added, and what people did in the app is kept.
+- Each person sees the emails that were in their own mailbox, with their own read, starred and archived status. Spam and Trash are imported as deleted and appear under Trash, where they can be restored. Drafts are skipped.
+- Attachments are stored in `.attachments/` (`ATTACHMENTS_DIR`). They hold real correspondence: never commit or share that folder or `local.db`.
+- It refuses a hosted database, because the files stay on this computer. That needs object storage first.
+
+Run `npm run db:push` before the first import. Accounts are not created: add each address in `/admin`, and its imported mail appears.
+
 ### Local Codex inbox access
 
 The `resend-inbox` Codex skill uses `npm run inbox -- <command>` from this repository. Supply the live Turso credentials in the process environment. Sending and syncing also require `RESEND_API_KEY`; AI drafting requires `DEEPSEEK_API_KEY`. The command refuses to send without `--confirm`.
@@ -140,6 +151,7 @@ Only accepted bookings for that event type receive a welcome. The webhook checks
 | `npm run lint` | Run ESLint |
 | `npm test` | Run unit tests |
 | `npm run inbox -- <command>` | Inbox CLI (see above) |
+| `npm run import:mail -- <folder>` | Import mailbox backups into the local database |
 | `npm run db:generate` | Generate Drizzle migrations |
 | `npm run db:push` | Push schema to Turso (asks before data loss) |
 | `npm run db:backfill` | Assign stored emails to mailboxes (runs automatically after build) |

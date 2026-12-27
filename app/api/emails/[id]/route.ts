@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { applyEmailStar } from "@/lib/email/actions";
+import { applyThreadAction } from "@/lib/email/actions";
 import {
   getMailboxEmail,
   getThreadEmails,
-  markThreadRead,
-  markThreadUnread,
   serializeEmail,
 } from "@/lib/email/queries";
+import { updateTrashedState } from "@/lib/email/state";
 import { getCurrentAccount, unauthorized } from "@/lib/session";
 
 type RouteContext = {
@@ -28,7 +27,8 @@ export async function GET(_request: Request, context: RouteContext) {
 
   return NextResponse.json({
     email: serializeEmail(email),
-    thread: threadEmails.map(serializeEmail),
+    // From the inbox: the messages this person kept. From Trash: the ones they deleted.
+    thread: threadEmails.filter((item) => Boolean(item.deletedAt) === Boolean(email.deletedAt)).map(serializeEmail),
   });
 }
 
@@ -47,14 +47,15 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Email not found" }, { status: 404 });
   }
 
-  if (body.isRead === true) {
-    await markThreadRead(email.threadId, account.email);
-  } else if (body.isRead === false) {
-    await markThreadUnread(email.threadId, account.email);
+  if (typeof body.isRead === "boolean") {
+    const action = body.isRead ? "read" : "unread";
+    // Reading something in Trash must not mark the rest of the conversation in the inbox.
+    if (email.deletedAt) await updateTrashedState(email.threadId, action, account.email);
+    else await applyThreadAction([email.threadId], action, account.email);
   }
 
   if (typeof body.isStarred === "boolean") {
-    await applyEmailStar(id, body.isStarred, account.email);
+    await applyThreadAction([email.threadId], body.isStarred ? "star" : "unstar", account.email);
   }
 
   const updated = await getMailboxEmail(id, account.email);

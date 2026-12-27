@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export type EmailDirection = "inbound" | "outbound";
 
@@ -7,6 +7,10 @@ export type EmailAttachment = {
   filename: string | null;
   contentType: string;
   downloadUrl?: string;
+  /** Imported mail: reference to the stored file (lib/email/attachment-store.ts). */
+  file?: string;
+  /** Imported inline images: the id the HTML uses in "cid:…". */
+  contentId?: string;
 };
 
 export const emails = sqliteTable("emails", {
@@ -26,6 +30,9 @@ export const emails = sqliteTable("emails", {
   text: text("text"),
   snippet: text("snippet").notNull().default(""),
   attachments: text("attachments").notNull().default("[]"),
+  // Imported mail: images shown inside the HTML, kept apart from real attachments.
+  inlineImages: text("inline_images"),
+  // Status until a mailbox acts on the email; after that email_states applies.
   isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
   isStarred: integer("is_starred", { mode: "boolean" }).notNull().default(false),
   isArchived: integer("is_archived", { mode: "boolean" }).notNull().default(false),
@@ -36,7 +43,24 @@ export const emails = sqliteTable("emails", {
   mailboxes: text("mailboxes"),
   // Set when this email was forwarded, so webhook retries never forward twice.
   forwardedAt: integer("forwarded_at", { mode: "timestamp_ms" }),
-});
+}, (table) => [
+  index("emails_thread_id_idx").on(table.threadId),
+  index("emails_message_id_idx").on(table.messageId),
+]);
+
+// Each mailbox's own status for an email. See lib/email/state.ts.
+export const emailStates = sqliteTable(
+  "email_states",
+  {
+    emailId: text("email_id").notNull(),
+    mailbox: text("mailbox").notNull(),
+    isRead: integer("is_read", { mode: "boolean" }).notNull(),
+    isStarred: integer("is_starred", { mode: "boolean" }).notNull(),
+    isArchived: integer("is_archived", { mode: "boolean" }).notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [primaryKey({ columns: [table.mailbox, table.emailId] })],
+);
 
 export const accounts = sqliteTable("accounts", {
   id: text("id").primaryKey(),

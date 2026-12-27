@@ -29,7 +29,7 @@ export type Email = {
   createdAt: string;
 };
 
-export type InboxView = "inbox" | "sent" | "drafts" | "starred" | "archived";
+export type InboxView = "inbox" | "sent" | "drafts" | "starred" | "archived" | "trash";
 
 /** An unsent message saved from the compose window. Recipients are as typed. */
 export type Draft = {
@@ -63,7 +63,10 @@ export type EmailAction =
   | "archive"
   | "unarchive"
   | "trash"
+  /** Undo the latest "trash" of a conversation. */
   | "restore"
+  /** Bring back everything deleted in a conversation (the Trash view's Restore). */
+  | "untrash"
   | "star"
   | "unstar"
   | "read"

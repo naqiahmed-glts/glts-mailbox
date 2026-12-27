@@ -62,7 +62,14 @@ export async function resolveInboundThreadId(email: InboundForThreading): Promis
   if (!subject || recipients.size === 0) return fallback;
 
   const candidates = await db
-    .select()
+    .select({
+      threadId: emails.threadId,
+      from: emails.from,
+      to: emails.to,
+      cc: emails.cc,
+      bcc: emails.bcc,
+      subject: emails.subject,
+    })
     .from(emails)
     .where(
       and(

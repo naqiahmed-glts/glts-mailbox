@@ -51,6 +51,28 @@ function ToolbarButton({
   );
 }
 
+/** Shown instead of ActionToolbar in Trash, where restoring is the only action. */
+export function TrashToolbar({ onRestore, onBack }: { onRestore: () => void; onBack: () => void }) {
+  return (
+    <div className="motion-fade-in flex items-center border-b border-zinc-200 dark:border-zinc-800">
+      <div className="flex shrink-0 items-center border-r border-zinc-200 px-1 lg:hidden dark:border-zinc-800">
+        <ToolbarButton label="Back" icon={icons.back} onClick={onBack} />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 px-3 py-1.5">
+        <button
+          type="button"
+          onClick={onRestore}
+          className="motion-press inline-flex min-h-9 items-center gap-2 rounded-md bg-blue-600 px-3 text-sm font-medium text-zinc-950 transition hover:bg-blue-700"
+        >
+          {icons.moveToInbox}
+          Restore
+        </button>
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">In Trash</span>
+      </div>
+    </div>
+  );
+}
+
 export function ActionToolbar({
   isStarred,
   isArchived,

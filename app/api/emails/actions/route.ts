@@ -8,6 +8,7 @@ const ACTIONS = new Set<EmailAction>([
   "unarchive",
   "trash",
   "restore",
+  "untrash",
   "star",
   "unstar",
   "read",

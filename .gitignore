@@ -14,6 +14,9 @@ next-env.d.ts
 *.db
 *.db-*
 
+# files from imported email
+/.attachments/
+
 # misc
 .DS_Store
 *.pem

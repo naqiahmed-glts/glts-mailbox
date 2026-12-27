@@ -1,7 +1,7 @@
 // Post-build data fixes, safe to repeat (only rows that need it are touched):
 //  1. fill emails.mailboxes for rows stored before mailbox scoping existed
 //  2. re-thread inbound replies with the current resolver (lib/email/thread-resolver.ts)
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, notLike } from "drizzle-orm";
 import { db } from "../lib/db";
 import { describeDatabase } from "../lib/db/config";
 import { emails } from "../lib/db/schema";
@@ -37,9 +37,10 @@ async function main() {
 
   // Oldest first, so a fixed reply can anchor later replies in the same conversation.
   const replies = await db
-    .select()
+    .select({ id: emails.id })
     .from(emails)
-    .where(and(eq(emails.direction, "inbound"), isNotNull(emails.inReplyTo)))
+    // Imported mail was already threaded as a whole by the importer.
+    .where(and(eq(emails.direction, "inbound"), isNotNull(emails.inReplyTo), notLike(emails.resendId, "import:%")))
     .orderBy(asc(emails.createdAt));
   let rethreaded = 0;
   for (const reply of replies) {

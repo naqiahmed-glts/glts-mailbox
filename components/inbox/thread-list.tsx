@@ -47,6 +47,7 @@ const VIEWS: { id: InboxView; label: string }[] = [
   { id: "drafts", label: "Drafts" },
   { id: "starred", label: "Starred" },
   { id: "archived", label: "Archived" },
+  { id: "trash", label: "Trash" },
 ];
 
 /** Plain-text preview of a Markdown body. */
@@ -190,13 +191,14 @@ export function ThreadList({
           ) : null}
         </div>
 
-        <div className="flex gap-1 rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-900">
+        <div className="flex gap-0.5 overflow-x-auto rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-900">
           {VIEWS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => onViewChange(item.id)}
-              className={`motion-press min-h-9 flex-1 rounded-md px-2 py-2 text-xs font-medium transition ${
+              aria-pressed={view === item.id}
+              className={`motion-press min-h-9 flex-1 rounded-md px-1 py-2 text-xs font-medium transition ${
                 view === item.id
                   ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
                   : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
@@ -219,6 +221,11 @@ export function ThreadList({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {view === "trash" && threads.length > 0 ? (
+          <p className="border-b border-zinc-100 px-3 py-2 text-xs text-zinc-500 dark:border-zinc-900 dark:text-zinc-400">
+            Deleted and spam mail. Take care with links and attachments here.
+          </p>
+        ) : null}
         {view === "drafts" ? (
           <DraftRows drafts={drafts} query={query} onOpen={onOpenDraft} onDelete={onDeleteDraft} />
         ) : loading && threads.length === 0 ? (
@@ -233,6 +240,8 @@ export function ThreadList({
                   ? "No archived conversations."
                   : view === "sent"
                     ? "No sent emails yet."
+                  : view === "trash"
+                    ? "Trash is empty."
                   : "No emails yet. Sync from Resend or wait for new inbound mail."}
           </p>
         ) : (
@@ -306,7 +315,7 @@ export function ThreadList({
                     ) : null}
                   </div>
                 </button>
-                <button
+                {view !== "trash" ? <button
                   type="button"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -320,7 +329,7 @@ export function ThreadList({
                   aria-label={thread.isStarred ? "Unstar" : "Star"}
                 >
                   {thread.isStarred ? "★" : "☆"}
-                </button>
+                </button> : null}
               </div>
             );
           })

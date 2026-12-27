@@ -1,4 +1,4 @@
-import { and, eq, gte, like, lt, ne, or, type SQL } from "drizzle-orm";
+import { and, gte, like, lt, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { emails } from "@/lib/db/schema";
 import {
   parseQuery,
@@ -15,7 +15,11 @@ function startOfLocalDay(dateStr: string): Date {
   return new Date(year, month - 1, day);
 }
 
-function conditionForOperator(op: SearchOperator): SQL | undefined {
+/** Where read/starred come from: the email itself, or one mailbox's own status. */
+export type StatusColumns = { isRead: SQLWrapper; isStarred: SQLWrapper };
+const EMAIL_STATUS: StatusColumns = { isRead: emails.isRead, isStarred: emails.isStarred };
+
+function conditionForOperator(op: SearchOperator, status: StatusColumns): SQL | undefined {
   switch (op.kind) {
     case "from":
       return like(emails.from, likePattern(op.value));
@@ -28,9 +32,9 @@ function conditionForOperator(op: SearchOperator): SQL | undefined {
         ? ne(emails.attachments, "[]")
         : undefined;
     case "is":
-      if (op.value === "unread") return eq(emails.isRead, false);
-      if (op.value === "read") return eq(emails.isRead, true);
-      if (op.value === "starred") return eq(emails.isStarred, true);
+      if (op.value === "unread") return sql`${status.isRead} = 0`;
+      if (op.value === "read") return sql`${status.isRead} = 1`;
+      if (op.value === "starred") return sql`${status.isStarred} = 1`;
       return undefined;
     case "after":
       return gte(emails.createdAt, startOfLocalDay(op.value));
@@ -53,11 +57,12 @@ function conditionForFreeText(term: string): SQL | undefined {
 /** Build a Drizzle WHERE clause from a parsed search query. */
 export function buildSearchFilter(
   parsed: ParsedQuery,
+  status: StatusColumns = EMAIL_STATUS,
 ): SQL | undefined {
   const conditions: SQL[] = [];
 
   for (const op of parsed.operators) {
-    const condition = conditionForOperator(op);
+    const condition = conditionForOperator(op, status);
     if (condition) conditions.push(condition);
   }
 
@@ -72,8 +77,8 @@ export function buildSearchFilter(
 }
 
 /** Parse a raw `q` string and build the search filter in one step. */
-export function buildSearchFilterFromQuery(q: string): SQL | undefined {
+export function buildSearchFilterFromQuery(q: string, status?: StatusColumns): SQL | undefined {
   const trimmed = q.trim();
   if (!trimmed) return undefined;
-  return buildSearchFilter(parseQuery(trimmed));
+  return buildSearchFilter(parseQuery(trimmed), status);
 }

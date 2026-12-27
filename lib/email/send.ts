@@ -15,7 +15,10 @@ import {
   normalizeBodyHtml,
   parseJsonArray,
 } from "@/lib/utils";
+import { attachmentsFromJson } from "@/lib/attachments";
+import { readAttachmentFile } from "./attachment-store";
 import { bareAddress, computeMailboxes, inMailbox } from "./mailboxes";
+import { markEmailRead } from "./state";
 
 /** The mailbox an email is sent from. The From address is always the account's own. */
 export type Sender = {
@@ -46,12 +49,30 @@ export type ResendAttachment = { filename: string; contentType: string; content?
 
 /**
  * Attachments of a received email, with fresh download links from Resend (stored
- * links expire). Sent emails' files aren't kept, so they can't be forwarded.
+ * links expire). Files of emails sent from the app aren't kept, so they can't be forwarded.
  */
 export async function originalAttachments(
   original: typeof emails.$inferSelect,
   ids: string[] | undefined,
 ): Promise<ResendAttachment[]> {
+  // Imported mail (received or sent): the files are in our own store.
+  const stored = attachmentsFromJson(original.attachments).filter((item) => item.file);
+  if (stored.length > 0) {
+    return Promise.all(
+      stored
+        .filter((item) => !ids || ids.includes(item.id))
+        .map(async (item) => {
+          const content = await readAttachmentFile(item.file as string);
+          if (!content) throw new Error("Couldn't load the original attachments");
+          return {
+            filename: item.filename ?? "attachment",
+            contentType: item.contentType,
+            content: content.toString("base64"),
+          };
+        }),
+    );
+  }
+
   if (original.direction !== "inbound" || original.attachments === "[]") return [];
   const { data, error } = await getResend().emails.receiving.attachments.list({ emailId: original.resendId });
   if (error || !data) throw new Error(error?.message ?? "Couldn't load the original attachments");
@@ -191,10 +212,7 @@ export async function sendEmail(input: SendEmailInput) {
   if (!saved) throw new Error("Sent email was not saved in the inbox");
 
   if (originalEmailId) {
-    await db
-      .update(emails)
-      .set({ isRead: true })
-      .where(eq(emails.id, originalEmailId));
+    await markEmailRead(originalEmailId, config.email);
   }
 
   return { id: saved.id, resendId: data.id };

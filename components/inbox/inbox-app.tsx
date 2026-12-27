@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ActionToolbar } from "@/components/inbox/action-toolbar";
+import { ActionToolbar, TrashToolbar } from "@/components/inbox/action-toolbar";
 import { ComposeModal } from "@/components/inbox/compose-modal";
 import { EmailView } from "@/components/inbox/email-view";
 import { useInboxKeyboard } from "@/components/inbox/keyboard-shortcuts";
@@ -79,6 +79,7 @@ const UNDO_LABELS: Partial<Record<EmailAction, string>> = {
   trash: "Conversation moved to trash",
   unarchive: "Moved to inbox",
   restore: "Conversation restored",
+  untrash: "Conversation restored",
 };
 
 export function InboxApp() {
@@ -264,7 +265,7 @@ export function InboxApp() {
                 item.threadId === threadId ? { ...item, isStarred: false } : item,
               ),
         );
-      } else if (action === "unarchive" || action === "restore") {
+      } else if (action === "unarchive" || action === "restore" || action === "untrash") {
         setThreads((current) => current.filter((item) => item.threadId !== threadId));
       } else if (action === "unread") {
         setThreads((current) =>
@@ -300,12 +301,14 @@ export function InboxApp() {
       }
 
       await postAction([threadId], action);
+      // Which messages a conversation shows depends on what is in Trash.
+      if (action === "trash" || action === "untrash") threadCache.current.clear();
 
-      if (options?.undoAction) {
+      if (options?.undoAction || action === "untrash") {
         showUndo({
           label: UNDO_LABELS[action] ?? "Action completed",
           threadIds: [threadId],
-          undoAction: options.undoAction,
+          undoAction: options?.undoAction,
         });
       }
     },
@@ -414,8 +417,17 @@ export function InboxApp() {
     );
   }
 
-  function handleArchive() {
+  // In Trash, restoring is the only action; the usual shortcuts do nothing there.
+  const inTrash = view === "trash";
+
+  function handleRestore() {
     if (!selectedThread) return;
+    void runThreadAction(selectedThread, "untrash");
+    clearSelection();
+  }
+
+  function handleArchive() {
+    if (!selectedThread || inTrash) return;
     const action = selectedThread.isArchived ? "unarchive" : "archive";
     void runThreadAction(selectedThread, action, {
       undoAction: selectedThread.isArchived ? "archive" : "unarchive",
@@ -424,7 +436,7 @@ export function InboxApp() {
   }
 
   function handleTrash() {
-    if (!selectedThread) return;
+    if (!selectedThread || inTrash) return;
     void runThreadAction(selectedThread, "trash", {
       undoAction: "restore",
       advance: true,
@@ -432,18 +444,19 @@ export function InboxApp() {
   }
 
   function handleMarkUnread() {
-    if (!selectedThread) return;
+    if (!selectedThread || inTrash) return;
     void runThreadAction(selectedThread, "unread", { advance: true });
   }
 
   function handleStar() {
-    if (!selectedThread) return;
+    if (!selectedThread || inTrash) return;
     handleStarToggle(selectedThread);
   }
 
   async function handleUndo() {
-    if (!undo) return;
+    if (!undo?.undoAction) return;
     await postAction(undo.threadIds, undo.undoAction);
+    threadCache.current.clear();
     setUndo(null);
     if (undoTimer.current) clearTimeout(undoTimer.current);
     await refreshThreads();
@@ -485,10 +498,10 @@ export function InboxApp() {
       onUnread: () => handleMarkUnread(),
       onStar: () => handleStar(),
       onReply: () => {
-        if (selectedId) setComposerMode("reply");
+        if (selectedId && !inTrash) setComposerMode("reply");
       },
       onReplyAll: () => {
-        if (selectedId) setComposerMode("reply-all");
+        if (selectedId && !inTrash) setComposerMode("reply-all");
       },
       onCompose: () => openCompose(),
       onSearch: () => searchRef.current?.focus(),
@@ -511,6 +524,7 @@ export function InboxApp() {
       composerMode,
       focusedId,
       handleSelect,
+      inTrash,
       mobileDetail,
       moveFocus,
       selectedId,
@@ -562,7 +576,9 @@ export function InboxApp() {
             mobileDetail ? "flex" : "hidden lg:flex"
           }`}
         >
-          {selectedThread ? (
+          {selectedThread && inTrash ? (
+            <TrashToolbar onRestore={handleRestore} onBack={() => clearSelection()} />
+          ) : selectedThread ? (
             <ActionToolbar
               isStarred={selectedThread.isStarred}
               isArchived={selectedThread.isArchived || view === "archived"}

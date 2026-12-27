@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { emails, type EmailAttachment } from "@/lib/db/schema";
+import { emails, emailStates, type EmailAttachment } from "@/lib/db/schema";
 import { getResend } from "@/lib/resend";
 import { getHeader, makeSnippet, parseSender } from "@/lib/utils";
 import { getInboundAuthenticationVerdict } from "./authentication";
@@ -67,10 +67,10 @@ export async function ingestReceivedEmail(
 
   if (authentication.filter) {
     if (existing && !existing.deletedAt) {
-      await db
-        .update(emails)
-        .set({ deletedAt: new Date() })
-        .where(eq(emails.id, existing.id));
+      // Hide it from everyone, including mailboxes that already have their own status.
+      const deletedAt = new Date();
+      await db.update(emails).set({ deletedAt }).where(eq(emails.id, existing.id));
+      await db.update(emailStates).set({ deletedAt }).where(eq(emailStates.emailId, existing.id));
     }
 
     console.warn("Filtered unauthenticated own-domain email", {

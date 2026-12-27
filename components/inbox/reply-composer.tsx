@@ -60,8 +60,11 @@ function ReplyComposerForm({
   const files = useAttachments();
   // Forward includes the original's files (only received mail keeps them), removable per file.
   const [forwardIds, setForwardIds] = useState<string[]>(() =>
-    mode === "forward" && latestEmail.direction === "inbound"
-      ? latestEmail.attachments.map((attachment) => attachment.id)
+    mode === "forward"
+      ? latestEmail.attachments
+          // Files of emails sent from the app aren't kept; imported ones are.
+          .filter((attachment) => latestEmail.direction === "inbound" || attachment.downloadUrl)
+          .map((attachment) => attachment.id)
       : [],
   );
   const forwardChips = latestEmail.attachments

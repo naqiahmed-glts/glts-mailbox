@@ -1,4 +1,4 @@
-import type { EmailAttachment } from "@/lib/types";
+import type { EmailAttachment } from "@/lib/db/schema";
 
 export function attachmentsFromJson(value: string): EmailAttachment[] {
   try {

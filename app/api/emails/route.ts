@@ -1,9 +1,10 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, not } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { hasAttachmentsJson } from "@/lib/attachments";
 import { db } from "@/lib/db";
-import { emails } from "@/lib/db/schema";
+import { emails, emailStates } from "@/lib/db/schema";
 import { inMailbox } from "@/lib/email/mailboxes";
+import { mailboxStatus, stateOf, withState } from "@/lib/email/state";
 import { getCurrentAccount, unauthorized } from "@/lib/session";
 import { buildSearchFilterFromQuery } from "@/lib/search/build-filter";
 import type { InboxView } from "@/lib/types";
@@ -19,20 +20,43 @@ export async function GET(request: Request) {
 
   const viewFilter =
     view === "sent"
-      ? and(eq(emails.direction, "outbound"), isNull(emails.deletedAt))
+      ? eq(emails.direction, "outbound")
       : view === "starred"
-        ? and(eq(emails.isStarred, true), isNull(emails.deletedAt))
+        ? mailboxStatus.isStarred
         : view === "archived"
-          ? and(eq(emails.isArchived, true), isNull(emails.deletedAt))
-          : and(eq(emails.direction, "inbound"), eq(emails.isArchived, false), isNull(emails.deletedAt));
+          ? mailboxStatus.isArchived
+          : view === "trash"
+            ? undefined
+            : and(eq(emails.direction, "inbound"), not(mailboxStatus.isArchived));
 
-  const searchFilter = q ? buildSearchFilterFromQuery(q) : undefined;
+  const deletedFilter = view === "trash" ? isNotNull(mailboxStatus.deletedAt) : isNull(mailboxStatus.deletedAt);
+  const searchFilter = q ? buildSearchFilterFromQuery(q, mailboxStatus) : undefined;
 
-  const allEmails = await db
-    .select()
+  // Everything the list shows, but not the bodies: they are large and unused here.
+  const rows = await db
+    .select({
+      email: {
+        id: emails.id,
+        threadId: emails.threadId,
+        direction: emails.direction,
+        from: emails.from,
+        to: emails.to,
+        subject: emails.subject,
+        snippet: emails.snippet,
+        attachments: emails.attachments,
+        isRead: emails.isRead,
+        isStarred: emails.isStarred,
+        isArchived: emails.isArchived,
+        deletedAt: emails.deletedAt,
+        createdAt: emails.createdAt,
+      },
+      state: emailStates,
+    })
     .from(emails)
-    .where(and(inMailbox(account.email), viewFilter, searchFilter))
+    .leftJoin(emailStates, stateOf(account.email))
+    .where(and(inMailbox(account.email), deletedFilter, viewFilter, searchFilter))
     .orderBy(desc(emails.createdAt));
+  const allEmails = rows.map((row) => withState(row.email, row.state));
 
   const threadMap = new Map<
     string,
