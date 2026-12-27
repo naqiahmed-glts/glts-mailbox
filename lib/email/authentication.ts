@@ -37,25 +37,40 @@ function getSenderDomain(from: string): string | null {
   return match ? normalizeDomain(match[1]) : null;
 }
 
+/** Servers that receive our mail for Resend; each opens the header it adds with its own name. */
+const RECEIVING_SERVER = /^\s*(?:receive(?:-[a-z0-9]+)?\.forge\.rmta\.net|amazonses\.com)\s*;/i;
+
+/**
+ * The receiving server adds its result above everything the sender wrote, so only
+ * the first header counts; any below it may be forged. Resend gives repeated
+ * headers as a JSON list.
+ */
+function firstHeaderValue(value: string): string {
+  if (!value.trimStart().startsWith("[")) return value;
+  try {
+    const values: unknown = JSON.parse(value);
+    return Array.isArray(values) && typeof values[0] === "string" ? values[0] : "";
+  } catch {
+    return "";
+  }
+}
+
 function getAuthoritativeDmarcResult(
   headers: Record<string, string> | null | undefined,
   senderDomain: string,
 ): DmarcResult {
-  const authenticationResults = getHeader(headers, "authentication-results");
-  if (!authenticationResults) return "missing";
+  const authenticationResults = firstHeaderValue(getHeader(headers, "authentication-results") ?? "");
+  if (!RECEIVING_SERVER.test(authenticationResults)) return "missing";
 
-  const sesMarker = authenticationResults.toLowerCase().indexOf("amazonses.com;");
-  if (sesMarker === -1) return "missing";
-
-  const authoritativeResults = authenticationResults.slice(sesMarker);
-  const dmarcSegment = authoritativeResults
+  // Last match: DMARC follows the SPF part, which repeats text chosen by the sender.
+  const dmarcSegment = authenticationResults
     .split(";")
-    .find((segment) => /\bdmarc=/i.test(segment));
+    .findLast((segment) => /^\s*dmarc=/i.test(segment));
 
   if (!dmarcSegment) return "missing";
 
   const rawResult = dmarcSegment
-    .match(/\bdmarc=([^\s;]+)/i)?.[1]
+    .match(/^\s*dmarc=([^\s;]+)/i)?.[1]
     ?.toLowerCase();
   const result: DmarcResult =
     rawResult === "pass" ||

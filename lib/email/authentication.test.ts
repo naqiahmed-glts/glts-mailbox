@@ -65,12 +65,12 @@ test("filters a DMARC pass that is aligned to a different domain", () => {
   });
 });
 
-test("ignores untrusted authentication results placed before the SES result", () => {
+test("ignores results that don't start with the receiving server's name", () => {
   const verdict = getInboundAuthenticationVerdict({
     from: "hello@glts.com.pk",
     headers: {
       "authentication-results":
-        "attacker.example; dmarc=pass header.from=glts.com.pk; amazonses.com; dmarc=fail header.from=glts.com.pk;",
+        "attacker.example; dmarc=pass header.from=glts.com.pk; amazonses.com; dmarc=pass header.from=glts.com.pk;",
     },
     protectedDomains,
   });
@@ -78,8 +78,48 @@ test("ignores untrusted authentication results placed before the SES result", ()
   assert.deepEqual(verdict, {
     filter: true,
     domain: "glts.com.pk",
-    dmarc: "fail",
+    dmarc: "missing",
   });
+});
+
+// Header values below have the form Resend returned for real test emails.
+const receivedFrom = (value: string) =>
+  getInboundAuthenticationVerdict({
+    from: "info@glts.com.pk",
+    headers: { "authentication-results": value },
+    protectedDomains,
+  });
+
+test("accepts own-domain mail that Resend's receiving server passed", () => {
+  const results =
+    "spf=pass smtp.mailfrom=1-000000@rsend.glts.com.pk; dkim=pass header.d=glts.com.pk header.i=@glts.com.pk; " +
+    "dkim=pass header.d=amazonses.com header.i=@amazonses.com; dmarc=pass header.from=glts.com.pk";
+  assert.deepEqual(receivedFrom(`receive.forge.rmta.net; ${results}`), { filter: false });
+  assert.deepEqual(receivedFrom(`receive-apne1.forge.rmta.net; ${results}`), { filter: false });
+  // Not dependent on the mail having been sent through Amazon.
+  assert.deepEqual(receivedFrom("receive.forge.rmta.net; dkim=pass header.d=glts.com.pk; dmarc=pass header.from=glts.com.pk"), {
+    filter: false,
+  });
+});
+
+test("filters a fake that carries its own forged result", () => {
+  const real =
+    "receive.forge.rmta.net; spf=none smtp.mailfrom=test@attacker.example; dkim=none; dmarc=fail (p=none) header.from=glts.com.pk";
+  const fail = { filter: true, domain: "glts.com.pk", dmarc: "fail" };
+  assert.deepEqual(receivedFrom(real), fail);
+  for (const server of ["amazonses.com", "receive.forge.rmta.net"]) {
+    const forged = `${server}; spf=pass; dmarc=pass header.from=glts.com.pk;`;
+    assert.deepEqual(receivedFrom(JSON.stringify([real, forged])), fail);
+  }
+});
+
+test("filters when sender-chosen text imitates a result, or the header is unreadable", () => {
+  const imitation =
+    "receive.forge.rmta.net; spf=none smtp.mailfrom=x; dmarc=pass header.from=glts.com.pk; @attacker.example; dmarc=fail header.from=glts.com.pk";
+  assert.deepEqual(receivedFrom(imitation), { filter: true, domain: "glts.com.pk", dmarc: "fail" });
+  for (const value of ["[broken", "[]", "[1]", "receive.forge.rmta.net.attacker.example; dmarc=pass header.from=glts.com.pk"]) {
+    assert.deepEqual(receivedFrom(value), { filter: true, domain: "glts.com.pk", dmarc: "missing" });
+  }
 });
 
 test("does not filter external senders based on their DMARC result", () => {
