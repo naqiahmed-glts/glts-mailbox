@@ -7,9 +7,9 @@ test("parseSender splits display name and address", () => {
     name: "Zeeshan Bari",
     address: "zeeshandotbari@gmail.com",
   });
-  assert.deepEqual(parseSender('"Bari, Zeeshan" <z@geekbridge.co>'), { name: "Bari, Zeeshan", address: "z@geekbridge.co" });
-  assert.deepEqual(parseSender("z@geekbridge.co"), { name: null, address: "z@geekbridge.co" });
-  assert.deepEqual(parseSender("<z@geekbridge.co>"), { name: null, address: "z@geekbridge.co" });
+  assert.deepEqual(parseSender('"Bari, Zeeshan" <z@glts.com.pk>'), { name: "Bari, Zeeshan", address: "z@glts.com.pk" });
+  assert.deepEqual(parseSender("z@glts.com.pk"), { name: null, address: "z@glts.com.pk" });
+  assert.deepEqual(parseSender("<z@glts.com.pk>"), { name: null, address: "z@glts.com.pk" });
 });
 
 test("senderLabel prefers the name, else the part before @", () => {

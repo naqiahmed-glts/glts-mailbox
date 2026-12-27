@@ -16,7 +16,7 @@ async function readError(response: Response, fallback: string) {
 
 /**
  * Forward new mail to an outside address. The address must be confirmed with a
- * 6-digit code first; a copy always stays in the GeekBridge inbox.
+ * 6-digit code first; a copy always stays in the GLTS inbox.
  */
 export function ForwardingSettings({
   initialForwardTo,
@@ -104,7 +104,7 @@ export function ForwardingSettings({
         <div>
           <h2 className="text-lg font-semibold">Forwarding</h2>
           <p className="mt-1 text-sm text-zinc-500">
-            Send a copy of new incoming mail to another address. Your GeekBridge inbox keeps every email too.
+            Send a copy of new incoming mail to another address. Your GLTS inbox keeps every email too.
           </p>
         </div>
         {isOff && !editing ? (

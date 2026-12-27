@@ -6,7 +6,7 @@ export const ADMIN_COOKIE_NAME = "admin_session";
 
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30;
 const ADMIN_SESSION_MAX_AGE = 60 * 60 * 12;
-const DEFAULT_ADMIN_EMAIL = "admin@geekbridge.co";
+const DEFAULT_ADMIN_EMAIL = "admin@glts.com.pk";
 
 export type StaffSession = { kind: "staff"; accountId: string; version: number };
 export type AdminSession = { kind: "admin"; sessionId: string };

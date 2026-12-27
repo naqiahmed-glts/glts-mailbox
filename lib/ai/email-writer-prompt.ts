@@ -1,13 +1,13 @@
 import type { Email } from "@/lib/db/schema";
-import { MUNEEB_PERSONA } from "@/lib/ai/persona";
+import { GLTS_PERSONA } from "@/lib/ai/persona";
 import { buildThreadContext } from "@/lib/ai/build-thread-context";
 import type { Sender } from "@/lib/email/send";
 
 export function buildSystemPrompt(settings: Pick<Sender, "email" | "fromName">): string {
-  const senderName = settings.fromName.trim() || "Muneeb Hussain";
-  const senderEmail = settings.email.trim() || "hello@themuneebh.com";
+  const senderName = settings.fromName.trim() || "GLTS";
+  const senderEmail = settings.email.trim() || "info@glts.com.pk";
 
-  return `${MUNEEB_PERSONA}
+  return `${GLTS_PERSONA}
 
 ## Sender details for this inbox
 - Name: ${senderName}
@@ -22,7 +22,7 @@ Write email bodies as ${senderName}: replies to existing threads and new outboun
 - Plain text with normal paragraph breaks
 - For replies: address the latest relevant message in the thread
 - For new emails: write a complete message suited to the recipient and subject
-- Stay factually grounded in the provided context and persona; do not invent meetings, prices, or commitments unless supported by context or standard offerings above
+- Stay factually grounded in the provided context and persona; do not invent meetings, prices, stock, delivery dates, or commitments unless supported by context
 - Do not use markdown formatting or code fences
 
 ## Anti-AI-writing rules (strict)
@@ -31,7 +31,7 @@ Write email bodies as ${senderName}: replies to existing threads and new outboun
 - No bullet lists unless the incoming email used bullets or a scannable list is clearly needed
 - No over-formal or perfectly symmetrical paragraphs
 - No hedging stacks ("I completely understand and absolutely appreciate...")
-- Write like a busy senior engineer between meetings: clear, human, slightly informal when appropriate`;
+- Write like an experienced service engineer writing to a customer: clear, human, polite`;
 }
 
 export function buildComposeUserPrompt(
@@ -50,7 +50,7 @@ Subject: ${subject.trim()}
 Write the email body only. Do not repeat the subject line in the body.
 ${
   trimmedInstructions
-    ? `\nAdditional instructions from Muneeb:\n${trimmedInstructions}`
+    ? `\nAdditional instructions from the sender:\n${trimmedInstructions}`
     : ""
 }`.trim();
 }
@@ -73,7 +73,7 @@ ${threadContext}
 Write a reply to the most recent inbound message (or acknowledge the thread appropriately if the latest message is outbound).
 ${
   trimmedInstructions
-    ? `\nAdditional instructions from Muneeb:\n${trimmedInstructions}`
+    ? `\nAdditional instructions from the sender:\n${trimmedInstructions}`
     : ""
 }`.trim();
 }

@@ -5,17 +5,17 @@ import { SIGNATURE_TEMPLATES } from "../signature-templates";
 const base = {
   name: "Zeeshan Bari",
   title: "Engineering Lead",
-  email: "zeeshan.bari@geekbridge.co",
+  email: "zeeshan.bari@glts.com.pk",
   phone: "+92 300 1234567",
-  website: "geekbridge.co",
-  iconUrl: "https://mail.geekbridge.co/brand/geekbridge-icon.png",
+  website: "glts.com.pk",
+  iconUrl: "https://mail.glts.com.pk/brand/glts-icon.png",
 };
 
-test("every template carries the hosted GeekBridge icon", () => {
+test("every template carries the hosted GLTS icon", () => {
   for (const template of SIGNATURE_TEMPLATES) {
     const html = template.render(base);
-    assert.ok(html.includes('src="https://mail.geekbridge.co/brand/geekbridge-icon.png"'), template.id);
-    assert.ok(html.includes('alt="GeekBridge"'), template.id);
+    assert.ok(html.includes('src="https://mail.glts.com.pk/brand/glts-icon.png"'), template.id);
+    assert.ok(html.includes('alt="GLTS"'), template.id);
     assert.ok(!html.includes("data:"), `${template.id} must not embed images`);
   }
 });
@@ -38,7 +38,7 @@ test("empty optional fields are left out", () => {
 
 test("links are built correctly", () => {
   const html = SIGNATURE_TEMPLATES[0].render(base);
-  assert.ok(html.includes('href="mailto:zeeshan.bari@geekbridge.co"'));
+  assert.ok(html.includes('href="mailto:zeeshan.bari@glts.com.pk"'));
   assert.ok(html.includes('href="tel:+923001234567"'));
-  assert.ok(html.includes('href="https://geekbridge.co"'));
+  assert.ok(html.includes('href="https://glts.com.pk"'));
 });

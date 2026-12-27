@@ -20,7 +20,7 @@ export default async function InboxLayout({
       <header className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:px-4 dark:border-zinc-800 dark:bg-zinc-950">
         <Link
           href="/"
-          aria-label="GeekBridge Mail home"
+          aria-label="GLTS Mail home"
           className="min-h-10 inline-flex items-center"
         >
           <Logo className="h-9 text-lg" priority />

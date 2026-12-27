@@ -1,6 +1,6 @@
 import { getHeader } from "@/lib/utils";
 
-const DEFAULT_PROTECTED_DOMAINS = ["themuneebh.com"];
+const DEFAULT_PROTECTED_DOMAINS = ["glts.com.pk"];
 
 type InboundAuthenticationInput = {
   from: string;

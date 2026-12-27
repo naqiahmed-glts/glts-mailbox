@@ -58,6 +58,6 @@ export function standardWelcome(name: string, focus?: string): string {
       ? `Thanks for booking. ${focus}`
       : "Thanks for booking. I look forward to hearing more about what you're working on.",
     "If there's something I should read before the call, reply here.",
-    "Speak soon,\nMuneeb",
+    "Speak soon,\nGLTS",
   ].join("\n\n");
 }

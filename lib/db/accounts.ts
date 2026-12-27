@@ -26,9 +26,9 @@ export function toPublicAccount(account: Account): PublicAccount {
   };
 }
 
-/** Domain new mailboxes are created on (MAILBOX_DOMAIN, default geekbridge.co). */
+/** Domain new mailboxes are created on (MAILBOX_DOMAIN, default glts.com.pk). */
 export function getMailboxDomain(): string {
-  return (process.env.MAILBOX_DOMAIN || "geekbridge.co").trim().toLowerCase();
+  return (process.env.MAILBOX_DOMAIN || "glts.com.pk").trim().toLowerCase();
 }
 
 export class AccountError extends Error {}

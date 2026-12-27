@@ -7,8 +7,8 @@ test("forwarding addresses are normalised", () => {
 });
 
 test("internal and malformed addresses are refused", () => {
-  process.env.MAILBOX_DOMAIN = "geekbridge.co";
-  for (const bad of ["ali@geekbridge.co", "ali@mail.geekbridge.co", "not-an-email", "a@b", "x <x@y.com>", "a,b@c.com"]) {
+  process.env.MAILBOX_DOMAIN = "glts.com.pk";
+  for (const bad of ["ali@glts.com.pk", "ali@mail.glts.com.pk", "not-an-email", "a@b", "x <x@y.com>", "a,b@c.com"]) {
     assert.throws(() => validateForwardAddress(bad), ForwardingError, bad);
   }
 });

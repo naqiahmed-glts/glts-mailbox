@@ -9,7 +9,7 @@ type LoginFormProps = {
   endpoint: string;
   /** Where to go after signing in when there's no `?from=` path. */
   defaultRedirect: string;
-  /** When set (e.g. "geekbridge.co"), users type only the part before "@". */
+  /** When set (e.g. "glts.com.pk"), users type only the part before "@". */
   emailDomain?: string;
   /** Which login the shape check is for; the server checks it matches. */
   captchaPurpose: "admin" | "staff";

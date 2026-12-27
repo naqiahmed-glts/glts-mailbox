@@ -15,9 +15,9 @@ export function getDatabaseConfig(): { url: string; authToken: string | undefine
 
   return {
     url: url ?? "file:local.db",
-    authToken: process.env.INBOX_DATABASE_URL
-      ? process.env.INBOX_DATABASE_AUTH_TOKEN
-      : process.env.TURSO_AUTH_TOKEN,
+    // Blank counts as unset: drizzle-kit rejects an empty token, even for a local file.
+    authToken:
+      (process.env.INBOX_DATABASE_URL ? process.env.INBOX_DATABASE_AUTH_TOKEN : process.env.TURSO_AUTH_TOKEN) || undefined,
   };
 }
 

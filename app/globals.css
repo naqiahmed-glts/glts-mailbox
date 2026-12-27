@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
 /*
-  GeekBridge brand palette — deep navy / midnight surfaces, cool grays, logo-blue accent.
-  Remaps zinc → navy-slate and blue → GeekBridge blue so existing utilities inherit the brand.
-    Deep Navy #0B1A2B · Midnight #07121E · GeekBridge Blue #458FCB
-    Logo Orange #E16924 · Logo Purple #3C005A · Cool Gray #E5EAF0
+  GLTS brand palette, matching glts.com.pk: navy surfaces, cool grays, leaf-green accent.
+  Remaps zinc → navy-slate and blue → leaf green so existing utilities inherit the brand:
+  "blue-*" classes in components render green.
+    Navy #0B2130 · Leaf #279354 · Mint #5FD08F
 */
 :root {
   --background: #f5f7fa;
-  --foreground: #0b1a2b;
+  --foreground: #0b2130;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
   --border-subtle: #e5eaf0;
-  --accent: #458fcb;
-  --accent-soft: rgba(69, 143, 203, 0.14);
-  --accent-text: #275d8c;
-  --glow: rgba(69, 143, 203, 0.06);
+  --accent: #35a866;
+  --accent-soft: rgba(53, 168, 102, 0.14);
+  --accent-text: #1b6b3d;
+  --glow: rgba(53, 168, 102, 0.06);
 
   /* Motion tokens */
   --motion-fast: 100ms;
@@ -33,7 +33,7 @@
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
 
-  /* Navy-slate: cool grays down to Deep Navy (900) and Midnight (950) */
+  /* Navy-slate: cool grays down to GLTS navy (900) and a darker navy (950) */
   --color-zinc-50: #f5f7fa;
   --color-zinc-100: #e5eaf0;
   --color-zinc-200: #d6dde6;
@@ -41,36 +41,36 @@
   --color-zinc-400: #8a97a8;
   --color-zinc-500: #64738a;
   --color-zinc-600: #4a5768;
-  --color-zinc-700: #2e3b4e;
-  --color-zinc-800: #1a2a3e;
-  --color-zinc-900: #0b1a2b;
-  --color-zinc-950: #07121e;
+  --color-zinc-700: #2b4557;
+  --color-zinc-800: #16344a;
+  --color-zinc-900: #0b2130;
+  --color-zinc-950: #07161f;
 
-  /* GeekBridge blue accent. 500/600 are the brand blue; 800 is for text on light */
-  --color-blue-50: #edf5fb;
-  --color-blue-100: #d3e6f4;
-  --color-blue-200: #a9cdea;
-  --color-blue-300: #7cb3de;
-  --color-blue-400: #5fa1d5;
-  --color-blue-500: #458fcb;
-  --color-blue-600: #458fcb;
-  --color-blue-700: #3a80bc;
-  --color-blue-800: #275d8c;
-  --color-blue-900: #1d466b;
-  --color-blue-950: #122c45;
+  /* Leaf-green accent. 500/600 are for buttons and rings; 800 is for text on light */
+  --color-blue-50: #edf8f1;
+  --color-blue-100: #d2eedd;
+  --color-blue-200: #a8dfbe;
+  --color-blue-300: #7fd6a3;
+  --color-blue-400: #5fd08f;
+  --color-blue-500: #35a866;
+  --color-blue-600: #35a866;
+  --color-blue-700: #2e9c5c;
+  --color-blue-800: #1b6b3d;
+  --color-blue-900: #15522f;
+  --color-blue-950: #0d3620;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #07121e;
+    --background: #07161f;
     --foreground: #f5f7fa;
-    --surface: #0b1a2b;
-    --surface-elevated: #1a2a3e;
-    --border-subtle: #1a2a3e;
-    --accent: #458fcb;
-    --accent-soft: rgba(69, 143, 203, 0.2);
-    --accent-text: #7cb3de;
-    --glow: rgba(30, 90, 160, 0.18);
+    --surface: #0b2130;
+    --surface-elevated: #16344a;
+    --border-subtle: #16344a;
+    --accent: #35a866;
+    --accent-soft: rgba(53, 168, 102, 0.2);
+    --accent-text: #7fd6a3;
+    --glow: rgba(39, 147, 84, 0.18);
     color-scheme: dark;
   }
 }

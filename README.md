@@ -1,4 +1,4 @@
-# GeekBridge Mail
+# GLTS Mail
 
 A minimal personal inbox for [Resend](https://resend.com) that lets you receive, read, thread, and reply to emails on your custom domain — with a configurable HTML signature.
 
@@ -44,15 +44,15 @@ RESEND_API_KEY=re_...
 RESEND_WEBHOOK_SECRET=whsec_...
 INBOX_DATABASE_URL=libsql://your-db.turso.io
 INBOX_DATABASE_AUTH_TOKEN=...
-ADMIN_EMAIL=admin@geekbridge.co
+ADMIN_EMAIL=admin@glts.com.pk
 ADMIN_PASSWORD=your-secret-password
-MAILBOX_DOMAIN=geekbridge.co
+MAILBOX_DOMAIN=glts.com.pk
 SESSION_SECRET=random-32-char-string-at-least
 DEEPSEEK_API_KEY=sk-...
 INBOX_PROTECTED_DOMAINS=yourdomain.com
 CAL_WEBHOOK_SECRET=your-cal-webhook-secret
 CAL_EVENT_TYPE_ID=your-30min-event-type-id
-CAL_SENDER_EMAIL=hello@geekbridge.co
+CAL_SENDER_EMAIL=info@glts.com.pk
 ```
 
 For local development without Turso, you can use:
@@ -80,7 +80,7 @@ Builds never change the database schema. When `lib/db/schema.ts` changes, run `n
 
 `INBOX_PROTECTED_DOMAINS` is a comma-separated list. Inbound messages claiming to
 come from one of these domains are suppressed unless Amazon SES reports an aligned
-DMARC pass. It defaults to `themuneebh.com` for this deployment.
+DMARC pass. It defaults to `glts.com.pk` for this deployment.
 
 ### 5. Run locally
 
@@ -105,8 +105,8 @@ ngrok http 3000
 
 ## Usage
 
-1. Open `/admin` and sign in with `ADMIN_EMAIL` (defaults to `admin@geekbridge.co`) and `ADMIN_PASSWORD`
-2. Create an email account for each person (addresses are created on `MAILBOX_DOMAIN`, default `geekbridge.co`)
+1. Open `/admin` and sign in with `ADMIN_EMAIL` (defaults to `admin@glts.com.pk`) and `ADMIN_PASSWORD`
+2. Create an email account for each person (addresses are created on `MAILBOX_DOMAIN`, default `glts.com.pk`)
 3. Each person signs in at `/login`. They see mail addressed to them and mail they sent; in **Settings** they can set their display name and HTML signature, but not the From address
 4. Click **Sync from Resend** to import existing received emails
 5. Select a thread to read and reply — your signature is appended automatically
@@ -120,15 +120,15 @@ The `resend-inbox` Codex skill uses `npm run inbox -- <command>` from this repos
 npm run inbox -- search 'from:client@example.com'
 npm run inbox -- thread <email-id>
 npm run inbox -- booking-status <cal-booking-uid>
-npm run inbox -- draft --as you@geekbridge.co --reply <email-id> --instructions 'Focus on the architecture question'
-npm run inbox -- send --as you@geekbridge.co --reply <email-id> --body-file /path/to/body.txt --confirm
+npm run inbox -- draft --as you@glts.com.pk --reply <email-id> --instructions 'Focus on the architecture question'
+npm run inbox -- send --as you@glts.com.pk --reply <email-id> --body-file /path/to/body.txt --confirm
 ```
 
 ### Personalised Cal.com booking welcome
 
-After deploying this version and pushing the database schema, set `CAL_WEBHOOK_SECRET` and `CAL_EVENT_TYPE_ID` in the inbox app's production environment. Find the numeric event type ID for `https://cal.com/themuneebh/30min` in Cal.com. In Cal.com Settings → Developer → Webhooks, create a subscription for that event type with the `Booking Created` trigger, URL `https://<your-inbox-host>/api/webhooks/cal`, the same secret, and the default payload (no custom template). Cal.com requires a public HTTPS subscriber URL.
+After deploying this version and pushing the database schema, set `CAL_WEBHOOK_SECRET` and `CAL_EVENT_TYPE_ID` in the inbox app's production environment. Find the numeric event type ID for your event type in Cal.com. In Cal.com Settings → Developer → Webhooks, create a subscription for that event type with the `Booking Created` trigger, URL `https://<your-inbox-host>/api/webhooks/cal`, the same secret, and the default payload (no custom template). Cal.com requires a public HTTPS subscriber URL.
 
-Only accepted bookings for that event type receive a welcome. The webhook checks Cal.com's signature before processing. The email uses booking answers to write a short personal acknowledgement; it falls back to a standard welcome when answers or AI generation are unavailable. Cal.com continues to send its own calendar confirmation. Set `CAL_SENDER_EMAIL` to an active inbox account (for example `hello@geekbridge.co`); welcomes are sent from that account. Repeated webhook deliveries are tracked in Turso and sent with a stable Resend idempotency key. An ambiguous send older than the idempotency window is recorded as `uncertain` for manual reconciliation.
+Only accepted bookings for that event type receive a welcome. The webhook checks Cal.com's signature before processing. The email uses booking answers to write a short personal acknowledgement; it falls back to a standard welcome when answers or AI generation are unavailable. Cal.com continues to send its own calendar confirmation. Set `CAL_SENDER_EMAIL` to an active inbox account (for example `info@glts.com.pk`); welcomes are sent from that account. Repeated webhook deliveries are tracked in Turso and sent with a stable Resend idempotency key. An ambiguous send older than the idempotency window is recorded as `uncertain` for manual reconciliation.
 
 ## Scripts
 
