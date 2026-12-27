@@ -3,7 +3,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { AttachButton, AttachmentChips, useAttachments } from "@/components/inbox/attachment-picker";
 import { MarkdownEditor } from "@/components/inbox/markdown-editor";
-import { formatBytes } from "@/lib/outgoing-attachments";
 import type { Email } from "@/lib/types";
 
 export type ComposerMode = "reply" | "reply-all" | "forward";
@@ -58,11 +57,11 @@ function ReplyComposerForm({
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(mode === "forward");
   const files = useAttachments();
-  // Forward includes the original's files (only received mail keeps them), removable per file.
+  // Forward includes the original's files, removable per file.
   const [forwardIds, setForwardIds] = useState<string[]>(() =>
     mode === "forward"
       ? latestEmail.attachments
-          // Files of emails sent from the app aren't kept; imported ones are.
+          // Mail sent before files were kept has names only.
           .filter((attachment) => latestEmail.direction === "inbound" || attachment.downloadUrl)
           .map((attachment) => attachment.id)
       : [],
@@ -122,6 +121,10 @@ function ReplyComposerForm({
   async function handleSubmit(event?: FormEvent) {
     event?.preventDefault();
     if (!body.trim()) return;
+    if (files.uploading) {
+      setError("Wait for the attachments to finish uploading");
+      return;
+    }
 
     if (mode === "forward") {
       const recipients = to
@@ -276,7 +279,7 @@ function ReplyComposerForm({
         <AttachmentChips
           chips={[
             ...forwardChips,
-            ...files.files.map((file) => ({ ...file, detail: formatBytes(file.size) })),
+            ...files.chips,
           ]}
           onRemove={(id) => {
             if (forwardIds.includes(id)) setForwardIds((current) => current.filter((value) => value !== id));
@@ -289,13 +292,13 @@ function ReplyComposerForm({
         {error ? <p className="motion-fade-in text-sm text-red-600">{error}</p> : null}
 
         <div className="flex items-center justify-between gap-2">
-          <AttachButton onFiles={(list) => void files.add(list)} disabled={disabled || busy} />
+          <AttachButton onFiles={(list) => files.add(list)} disabled={disabled || busy} />
           <p className="hidden text-xs text-zinc-400 sm:block">
-            {files.files.length > 0 ? `${formatBytes(files.totalBytes)} of 3 MB · ` : ""}⌘/Ctrl + Enter to send
+            {files.summary}⌘/Ctrl + Enter to send
           </p>
           <button
             type="submit"
-            disabled={disabled || busy || !body.trim()}
+            disabled={disabled || busy || files.uploading || !body.trim()}
             className="motion-press ml-auto inline-flex min-h-10 items-center rounded-full bg-blue-600 px-5 py-2 text-sm font-medium text-zinc-950 transition hover:bg-blue-700 active:scale-[0.97] disabled:opacity-50"
           >
             {sending ? "Sending..." : "Send"}

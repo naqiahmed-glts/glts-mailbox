@@ -1,4 +1,4 @@
-// Imports mailbox backups made by titan-backup/backup.py into the local database.
+// Imports mailbox backups made by titan-backup/backup.py into the database in .env.
 //
 //   npm run import:mail -- <backup data folder> [--dry-run]
 //
@@ -23,6 +23,7 @@ import {
   type Status,
   type ThreadItem,
 } from "../lib/import/plan";
+import { getStorageConfig } from "../lib/storage-config";
 import { makeSnippet } from "../lib/utils";
 
 type Manifest = {
@@ -60,11 +61,13 @@ async function main() {
   const dryRun = args.includes("--dry-run");
   const root = args.find((arg) => !arg.startsWith("--"));
   if (!root) throw new Error("Usage: npm run import:mail -- <backup data folder> [--dry-run]");
-  // Files go to a folder on this computer, so a hosted database would point at files it can't reach.
-  if (!describeDatabase().startsWith("file:")) {
-    throw new Error(`This imports into a local database only, but the settings point at ${describeDatabase()}`);
+  // Without R2 the files stay on this computer, where a hosted app can't reach them.
+  const storage = getStorageConfig();
+  if (!describeDatabase().startsWith("file:") && !storage) {
+    throw new Error(`Set the R2_* values before importing into a hosted database (${describeDatabase()})`);
   }
   process.umask(0o077);
+  console.log(`Files: ${storage ? `R2 bucket ${storage.bucket}` : "folder on this computer"}`);
   console.log(`Database: ${describeDatabase()}${dryRun ? " (dry run, nothing is saved)" : ""}`);
 
   const found = new Map<string, Imported>();

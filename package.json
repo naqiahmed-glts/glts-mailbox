@@ -13,13 +13,16 @@
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
+    "db:copy": "node --env-file-if-exists=.env --import tsx scripts/copy-database.ts",
     "db:backfill": "tsx scripts/backfill-mailboxes.ts",
-    "import:mail": "node --env-file-if-exists=.env --import tsx scripts/import-backup.ts"
+    "import:mail": "node --env-file-if-exists=.env --import tsx scripts/import-backup.ts",
+    "files": "node --env-file-if-exists=.env --import tsx scripts/files.ts"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^2.0.35",
     "@libsql/client": "^0.17.3",
     "ai": "^6.0.193",
+    "aws4fetch": "^1.0.20",
     "drizzle-orm": "^0.45.2",
     "isomorphic-dompurify": "^3.15.0",
     "jose": "^6.2.3",

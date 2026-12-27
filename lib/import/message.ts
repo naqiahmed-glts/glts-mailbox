@@ -1,7 +1,7 @@
 import PostalMime, { type Address, type Email as ParsedEmail } from "postal-mime";
 import type { EmailAttachment } from "@/lib/db/schema";
 import { saveAttachmentFile } from "@/lib/email/attachment-store";
-import { cidKey } from "@/lib/email/queries";
+import { cidKey, shownImages } from "@/lib/email/queries";
 
 function mailboxes(list: Address[] | undefined): { name: string; address: string }[] {
   return (list ?? [])
@@ -58,7 +58,7 @@ export async function storeFiles(
   message: ParsedMessage,
   save: (content: Uint8Array) => Promise<string> = saveAttachmentFile,
 ): Promise<{ attachments: EmailAttachment[]; inlineImages: EmailAttachment[] }> {
-  const shown = new Set([...(message.html ?? "").matchAll(/["'(]\s*cid:([^"')\s>]+)/gi)].map((match) => cidKey(match[1])));
+  const shown = shownImages(message.html);
   const attachments: EmailAttachment[] = [];
   const inlineImages: EmailAttachment[] = [];
   for (const [index, part] of message.attachments.entries()) {

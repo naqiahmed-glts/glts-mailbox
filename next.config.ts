@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { getStorageConfig } from "./lib/storage-config";
+
+// Fail the build, not the first email, when file storage is missing or half set up.
+getStorageConfig();
 
 // Browser-enforced protections sent with every response. A full script/style
 // Content-Security-Policy is deliberately left out: received emails embed images

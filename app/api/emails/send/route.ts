@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { deleteDraft, isDraftId } from "@/lib/db/drafts";
+import { loadUploads, removeUploads, UploadError } from "@/lib/email/uploads";
 import { sendEmail } from "@/lib/email/send";
 import { validateAttachments } from "@/lib/outgoing-attachments";
 import { getCurrentAccount, unauthorized } from "@/lib/session";
+
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const account = await getCurrentAccount();
@@ -57,9 +60,12 @@ export async function POST(request: Request) {
       bodyHtml: body.bodyHtml,
       replyToEmailId: body.replyToEmailId,
       mode: body.mode,
-      attachments: checked.attachments,
+      attachments: await loadUploads(account.id, checked.attachments),
       forwardAttachmentIds,
     });
+
+    // The files are kept with the sent email now.
+    await removeUploads(account.id, checked.attachments).catch((error) => console.error("Upload cleanup failed:", error));
 
     if (isDraftId(body.draftId)) {
       // The email is already sent, so a leftover draft is only a nuisance.
@@ -71,7 +77,7 @@ export async function POST(request: Request) {
     console.error("Send failed:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Failed to send email" },
-      { status: 500 },
+      { status: error instanceof UploadError ? 400 : 500 },
     );
   }
 }

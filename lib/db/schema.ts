@@ -7,9 +7,9 @@ export type EmailAttachment = {
   filename: string | null;
   contentType: string;
   downloadUrl?: string;
-  /** Imported mail: reference to the stored file (lib/email/attachment-store.ts). */
+  /** Reference to the stored file (lib/email/attachment-store.ts). */
   file?: string;
-  /** Imported inline images: the id the HTML uses in "cid:…". */
+  /** Inline images: the id the HTML uses in "cid:…". */
   contentId?: string;
 };
 
@@ -30,7 +30,7 @@ export const emails = sqliteTable("emails", {
   text: text("text"),
   snippet: text("snippet").notNull().default(""),
   attachments: text("attachments").notNull().default("[]"),
-  // Imported mail: images shown inside the HTML, kept apart from real attachments.
+  // Images shown inside the HTML, kept apart from real attachments.
   inlineImages: text("inline_images"),
   // Status until a mailbox acts on the email; after that email_states applies.
   isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),

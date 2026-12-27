@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { emails, emailStates, type EmailAttachment } from "@/lib/db/schema";
+import { emails, emailStates } from "@/lib/db/schema";
 import { getResend } from "@/lib/resend";
 import { getHeader, makeSnippet, parseSender } from "@/lib/utils";
 import { getInboundAuthenticationVerdict } from "./authentication";
 import { bareAddress, computeMailboxes } from "./mailboxes";
+import { storeReceivedFiles } from "./received-files";
 import { resolveInboundThreadId } from "./thread-resolver";
 
 /** Decode RFC 2047 encoded-words like "=?UTF-8?B?...?=" used for non-ASCII names. */
@@ -43,6 +44,8 @@ type IngestReceivedEmailResult = {
   id: string | null;
   created: boolean;
   filtered: boolean;
+  /** Attachments that couldn't be copied to our storage yet; ingesting again retries them. */
+  missingFiles: number;
 };
 
 export async function ingestReceivedEmail(
@@ -79,24 +82,14 @@ export async function ingestReceivedEmail(
       dmarc: authentication.dmarc,
     });
 
-    return { id: existing?.id ?? null, created: false, filtered: true };
+    return { id: existing?.id ?? null, created: false, filtered: true, missingFiles: 0 };
   }
 
   const inReplyTo = getHeader(headers, "in-reply-to") ?? null;
   const references = getHeader(headers, "references") ?? null;
   const messageId = email.message_id;
 
-  const { data: attachmentList } =
-    await resend.emails.receiving.attachments.list({ emailId });
-
-  const attachments: EmailAttachment[] = (attachmentList?.data ?? []).map(
-    (attachment) => ({
-      id: attachment.id,
-      filename: attachment.filename ?? null,
-      contentType: attachment.content_type,
-      downloadUrl: attachment.download_url,
-    }),
-  );
+  const files = await storeReceivedFiles(emailId, email.attachments ?? [], email.html, existing);
 
   const from = senderWithName(email.from, headers);
   const threadId = await resolveInboundThreadId({
@@ -133,7 +126,8 @@ export async function ingestReceivedEmail(
     html: email.html,
     text: email.text,
     snippet: makeSnippet(email.html, email.text),
-    attachments: JSON.stringify(attachments),
+    attachments: JSON.stringify(files.attachments),
+    inlineImages: files.inlineImages.length > 0 ? JSON.stringify(files.inlineImages) : null,
     createdAt: new Date(email.created_at),
   };
 
@@ -144,22 +138,24 @@ export async function ingestReceivedEmail(
       // Re-threaded on re-sync: bring the rest of its old thread along.
       await db.update(emails).set({ threadId }).where(eq(emails.threadId, existing.threadId));
     }
-    return { id: existing.id, created: false, filtered: false };
+    return { id: existing.id, created: false, filtered: false, missingFiles: files.missing };
   }
 
   const id = crypto.randomUUID();
   await db.insert(emails).values({ id, ...record, isRead: false });
-  return { id, created: true, filtered: false };
+  return { id, created: true, filtered: false, missingFiles: files.missing };
 }
 
 export async function syncReceivedEmails(): Promise<{
   synced: number;
   filtered: number;
   total: number;
+  missingFiles: number;
 }> {
   const resend = getResend();
   let synced = 0;
   let filtered = 0;
+  let missingFiles = 0;
   let after: string | undefined;
   let total = 0;
 
@@ -178,10 +174,11 @@ export async function syncReceivedEmails(): Promise<{
       const result = await ingestReceivedEmail(item.id);
       if (result.created) synced += 1;
       if (result.filtered) filtered += 1;
+      missingFiles += result.missingFiles;
     }
 
     after = data.has_more ? data.data.at(-1)?.id : undefined;
   } while (after);
 
-  return { synced, filtered, total };
+  return { synced, filtered, total, missingFiles };
 }

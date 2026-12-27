@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { base64Bytes, cleanFilename, MAX_ATTACHMENT_BYTES, validateAttachments } from "../outgoing-attachments";
+import { cleanFilename, formatBytes, MAX_ATTACHMENT_COUNT, validateAttachments } from "../outgoing-attachments";
+import { toResend } from "./send";
 
-test("base64Bytes matches the decoded length", () => {
-  for (const size of [0, 1, 2, 3, 10, 1000]) {
-    const base64 = Buffer.alloc(size, 7).toString("base64");
-    assert.equal(base64Bytes(base64), size);
-  }
-});
+const id = "0b0e2f5c-7a44-4c39-9d53-0c6f1c2d3e4f";
 
 test("cleanFilename removes paths and control characters", () => {
   assert.equal(cleanFilename("../../etc/passwd"), "passwd");
@@ -16,19 +12,24 @@ test("cleanFilename removes paths and control characters", () => {
   assert.equal(cleanFilename(""), "attachment");
 });
 
-test("validateAttachments enforces the 3 MB total", () => {
-  const half = Buffer.alloc(MAX_ATTACHMENT_BYTES / 2).toString("base64");
-  assert.ok("attachments" in validateAttachments([{ filename: "a", contentType: "text/plain", content: half }, { filename: "b", contentType: "text/plain", content: half }]));
-  const over = validateAttachments([
-    { filename: "a", contentType: "text/plain", content: half },
-    { filename: "b", contentType: "text/plain", content: half },
-    { filename: "c", contentType: "text/plain", content: "AA==" },
-  ]);
-  assert.ok("error" in over);
+test("formatBytes", () => {
+  assert.equal(formatBytes(25 * 1024 * 1024), "25 MB");
+  assert.equal(formatBytes(1.5 * 1024 * 1024), "1.5 MB");
 });
 
-test("validateAttachments rejects non-base64 content and odd content types", () => {
-  assert.ok("error" in validateAttachments([{ filename: "a", contentType: "text/plain", content: "not base64!" }]));
-  const result = validateAttachments([{ filename: "a", contentType: "text/html; charset=x<script>", content: "AA==" }]);
-  assert.ok("attachments" in result && result.attachments[0].contentType === "application/octet-stream");
+test("validateAttachments accepts only upload ids and safe content types", () => {
+  assert.deepEqual(validateAttachments(undefined), { attachments: [] });
+  for (const bad of ["../x", "", undefined, `${id}/..`]) assert.ok("error" in validateAttachments([{ id: bad }]));
+  assert.ok("error" in validateAttachments(Array.from({ length: MAX_ATTACHMENT_COUNT + 1 }, () => ({ id }))));
+  assert.deepEqual(validateAttachments([{ id, filename: "/a/b.txt", contentType: "text/html; charset=x<script>" }]), {
+    attachments: [{ id, filename: "b.txt", contentType: "application/octet-stream" }],
+  });
+});
+
+test("toResend keeps the storage reference private and refuses oversized emails", () => {
+  const file = { filename: "a", contentType: "text/plain", content: Buffer.from("x"), file: "hash" };
+  assert.ok(!("file" in (toResend([file]) ?? [])[0]));
+  assert.equal(toResend([file])?.[0].content, "eA==");
+  assert.equal(toResend([]), undefined);
+  assert.throws(() => toResend([{ ...file, content: Buffer.alloc(30 * 1024 * 1024) }]), /too large/);
 });

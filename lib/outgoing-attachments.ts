@@ -1,27 +1,25 @@
 // Limits and shape for files attached when sending. Shared by the browser and the API.
 
-/** Total size of uploaded files per email. Vercel rejects request bodies over 4.5 MB,
- *  and base64 adds a third, so 3 MB of files leaves room for the message itself. */
-export const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+/** Total size of uploaded files per email. Resend allows 40 MB per email after
+ *  encoding, which adds a third, so 25 MB leaves room for the message itself. */
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export const MAX_ATTACHMENT_COUNT = 10;
 
+/** A file the browser has already uploaded (see lib/email/uploads.ts). */
 export type OutgoingAttachment = {
+  id: string;
   filename: string;
   contentType: string;
-  /** File bytes, base64-encoded (no "data:" prefix). */
-  content: string;
 };
 
-/** Decoded byte length of a base64 string, without decoding it. */
-export function base64Bytes(base64: string): number {
-  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
-  return Math.floor((base64.length * 3) / 4) - padding;
+export function isUploadId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 }
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`;
 }
 
 /** Strip path parts and control characters so a filename is safe to send. */
@@ -31,7 +29,7 @@ export function cleanFilename(name: string): string {
   return cleaned || "attachment";
 }
 
-/** Server-side validation. Returns an error message, or null if the list is acceptable. */
+/** Server-side validation. Sizes are checked when the files are loaded. */
 export function validateAttachments(value: unknown): { attachments: OutgoingAttachment[] } | { error: string } {
   if (value === undefined || value === null) return { attachments: [] };
   if (!Array.isArray(value)) return { error: "Invalid attachments" };
@@ -40,24 +38,16 @@ export function validateAttachments(value: unknown): { attachments: OutgoingAtta
   }
 
   const attachments: OutgoingAttachment[] = [];
-  let total = 0;
   for (const item of value as Partial<OutgoingAttachment>[]) {
-    if (typeof item?.content !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(item.content)) {
-      return { error: "Invalid attachment content" };
-    }
-    total += base64Bytes(item.content);
+    if (!isUploadId(item?.id)) return { error: "Invalid attachment" };
     attachments.push({
+      id: item.id,
       filename: cleanFilename(typeof item.filename === "string" ? item.filename : ""),
       contentType:
         typeof item.contentType === "string" && /^[\w.+-]+\/[\w.+-]+$/.test(item.contentType)
           ? item.contentType
           : "application/octet-stream",
-      content: item.content,
     });
-  }
-
-  if (total > MAX_ATTACHMENT_BYTES) {
-    return { error: `Attachments can't exceed ${formatBytes(MAX_ATTACHMENT_BYTES)} in total` };
   }
   return { attachments };
 }

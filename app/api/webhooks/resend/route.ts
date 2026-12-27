@@ -4,6 +4,9 @@ import { forwardNewEmail } from "@/lib/email/forwarding";
 import { ingestReceivedEmail } from "@/lib/email/ingest";
 import { getResend, getWebhookSecret } from "@/lib/resend";
 
+// Copying large attachments takes a while.
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const payload = await request.text();
   const secret = getWebhookSecret();
@@ -40,6 +43,8 @@ export async function POST(request: Request) {
     // A failed forward returns 500 so Resend retries; ingest and forward are both
     // safe to repeat (the email is stored once and forwarded at most once).
     if (result.id && !result.filtered) await forwardNewEmail(result.id);
+    // The email is already in the inbox; the retry fetches the files that are missing.
+    if (result.missingFiles > 0) throw new Error(`${result.missingFiles} attachment(s) not stored yet`);
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("Webhook ingest failed:", error);

@@ -8,7 +8,7 @@ export function AttachmentList({
   sent = false,
 }: {
   attachments: EmailAttachment[];
-  /** Sent mail keeps file names only, so there's nothing to download. */
+  /** Older sent mail has file names only, so there's nothing to download. */
   sent?: boolean;
 }) {
   if (attachments.length === 0) return null;

@@ -16,13 +16,14 @@ Built with Next.js 16, Turso (libSQL), and the Resend SDK.
 - Proper email threading via `In-Reply-To` and `References` headers
 - Admin panel at `/admin` to create, delete, activate/deactivate email accounts and reset passwords (accounts stored in Turso)
 - Staff sign in at `/login` and see only their own mailbox; the From address is fixed to their account
-- Attachment download links for received emails
+- Attachments of received and sent emails kept in private storage (Cloudflare R2), up to 25 MB per email
 
 ## Prerequisites
 
 - A [Resend](https://resend.com) account with a verified domain
 - Inbound (receiving) enabled on your domain — see [Receiving emails](https://resend.com/docs/dashboard/receiving/introduction)
 - A [Turso](https://turso.tech) database (free tier works)
+- A [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket for files (not needed for local work)
 
 ## Setup
 
@@ -69,6 +70,8 @@ npm run db:push
 
 Builds never change the database schema. When `lib/db/schema.ts` changes, run `npm run db:push` yourself against production (with the production `INBOX_DATABASE_*` values in your shell) **before** deploying; it shows the SQL and asks before anything that would delete data. `npm run build` runs only `db:backfill`, which is safe to repeat.
 
+To move a local database to an empty Turso database, put the Turso details in `.env` and run `npm run db:copy -- local.db`. It creates the tables, copies the rows and compares every one afterwards. It is safe to repeat and never changes rows already there.
+
 ### 4. Configure Resend
 
 1. **Receiving** — Ensure MX records are set for your domain (or a subdomain like `mail.yourdomain.com`).
@@ -82,7 +85,29 @@ Builds never change the database schema. When `lib/db/schema.ts` changes, run `n
 come from one of these domains are suppressed unless Amazon SES reports an aligned
 DMARC pass. It defaults to `glts.com.pk` for this deployment.
 
-### 5. Run locally
+### 5. Set up file storage
+
+Resend deletes received mail after 30 days, so the app copies every attachment to a private Cloudflare R2 bucket when the email arrives. If a copy fails, the email still appears and the webhook reports an error, so Resend sends it again; **Sync from Resend** also fetches files that are missing.
+
+1. **Bucket** — Create one (for example `glts-mail-files`). Keep public access off: no `r2.dev` address and no custom domain.
+2. **Key** — Create an R2 API token with **Object Read & Write**, limited to that bucket. Put the endpoint, bucket name, access key id and secret in the `R2_*` variables. All four or none: a build with only some of them stops.
+3. **CORS policy** — In the bucket's settings, so browsers can upload attachments. List only the addresses the app runs on:
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://mail.glts.com.pk"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+4. **Lifecycle rule** — Delete objects with the prefix `uploads/` after 7 days. These are attachments picked but never sent; sent ones are copied elsewhere first. **Never add a rule without that prefix: it would delete email files.**
+5. **Test** — `npm run files -- check https://mail.glts.com.pk`
+
+`npm run files -- backup` copies every file that emails refer to into `ATTACHMENTS_DIR` and reports any that are gone. Run it regularly, so the bucket is never the only copy.
+
+### 6. Run locally
 
 ```bash
 npm run dev
@@ -114,12 +139,12 @@ ngrok http 3000
 
 ### Importing old mailboxes
 
-`npm run import:mail -- <backup data folder>` loads backups made by `titan-backup/backup.py` into the local database. Add `--dry-run` to only count.
+`npm run import:mail -- <backup data folder>` loads backups made by `titan-backup/backup.py` into the database set in `.env`. Add `--dry-run` to only count.
 
 - Safe to repeat after a newer backup: only new emails are added, and what people did in the app is kept.
 - Each person sees the emails that were in their own mailbox, with their own read, starred and archived status. Spam and Trash are imported as deleted and appear under Trash, where they can be restored. Drafts are skipped.
-- Attachments are stored in `.attachments/` (`ATTACHMENTS_DIR`). They hold real correspondence: never commit or share that folder or `local.db`.
-- It refuses a hosted database, because the files stay on this computer. That needs object storage first.
+- Attachments go to R2 when the `R2_*` variables are set, otherwise to `.attachments/` (`ATTACHMENTS_DIR`). They hold real correspondence: never commit or share that folder or `local.db`.
+- A hosted database needs R2 set up first. To move files that were imported locally, use `npm run files -- upload`.
 
 Run `npm run db:push` before the first import. Accounts are not created: add each address in `/admin`, and its imported mail appears.
 
@@ -151,7 +176,8 @@ Only accepted bookings for that event type receive a welcome. The webhook checks
 | `npm run lint` | Run ESLint |
 | `npm test` | Run unit tests |
 | `npm run inbox -- <command>` | Inbox CLI (see above) |
-| `npm run import:mail -- <folder>` | Import mailbox backups into the local database |
+| `npm run import:mail -- <folder>` | Import mailbox backups |
+| `npm run files -- check\|upload\|backup` | Test the R2 bucket, copy local files to it, or back it up |
 | `npm run db:generate` | Generate Drizzle migrations |
 | `npm run db:push` | Push schema to Turso (asks before data loss) |
 | `npm run db:backfill` | Assign stored emails to mailboxes (runs automatically after build) |
@@ -160,7 +186,7 @@ Only accepted bookings for that event type receive a welcome. The webhook checks
 ## Architecture
 
 ```
-Resend webhook → /api/webhooks/resend → fetch full email → Turso DB
+Resend webhook → /api/webhooks/resend → fetch full email → Turso DB, files → R2
 Inbox UI → /api/emails/send → Resend Send API (with signature + thread headers)
 Cal.com webhook → /api/webhooks/cal → AI welcome email → Resend Send API
 ```

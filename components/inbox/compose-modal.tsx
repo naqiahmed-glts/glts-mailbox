@@ -5,7 +5,6 @@ import { AttachButton, AttachmentChips, useAttachments } from "@/components/inbo
 import { MarkdownEditor } from "@/components/inbox/markdown-editor";
 import { icons } from "@/components/ui/icons";
 import { iconButtonClass } from "@/components/ui/tooltip";
-import { formatBytes } from "@/lib/outgoing-attachments";
 import type { Draft } from "@/lib/types";
 
 type ComposeModalProps = {
@@ -227,6 +226,11 @@ export function ComposeModal({
       return;
     }
 
+    if (files.uploading) {
+      setError("Wait for the attachments to finish uploading");
+      return;
+    }
+
     setSending(true);
     setError("");
     // Stop autosaving and let any save in progress finish, so it can't bring the
@@ -359,7 +363,7 @@ export function ComposeModal({
           if (!event.dataTransfer.files.length) return;
           event.preventDefault();
           setDragging(false);
-          void files.add(event.dataTransfer.files);
+          files.add(event.dataTransfer.files);
         }}
         className={`relative flex min-h-0 flex-1 flex-col ${dragging ? "ring-2 ring-inset ring-blue-500" : ""}`}
       >
@@ -444,7 +448,7 @@ export function ComposeModal({
           ) : null}
 
           <AttachmentChips
-            chips={files.files.map((file) => ({ ...file, detail: formatBytes(file.size) }))}
+            chips={files.chips}
             onRemove={files.remove}
             disabled={busy}
           />
@@ -459,12 +463,12 @@ export function ComposeModal({
         <div className="flex shrink-0 items-center gap-2 border-t border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
           <button
             type="submit"
-            disabled={busy || !to.trim() || !subject.trim() || !body.trim()}
+            disabled={busy || files.uploading || !to.trim() || !subject.trim() || !body.trim()}
             className="motion-press inline-flex min-h-10 items-center rounded-full bg-blue-600 px-5 py-2 text-sm font-medium text-zinc-950 transition hover:bg-blue-700 active:scale-[0.97] disabled:opacity-50"
           >
             {sending ? "Sending…" : "Send"}
           </button>
-          <AttachButton onFiles={(list) => void files.add(list)} disabled={busy} />
+          <AttachButton onFiles={(list) => files.add(list)} disabled={busy} />
           <button
             type="button"
             onClick={() => setShowAi((value) => !value)}
@@ -487,7 +491,7 @@ export function ComposeModal({
                   : null}
             <span className="hidden sm:inline">
               {saveState !== "idle" ? " · " : ""}
-              {files.files.length > 0 ? `${formatBytes(files.totalBytes)} of 3 MB · ` : ""}⌘/Ctrl + Enter to send
+              {files.summary}⌘/Ctrl + Enter to send
             </span>
           </p>
           {/* Plain title: a tooltip below the button would be clipped by the window. */}

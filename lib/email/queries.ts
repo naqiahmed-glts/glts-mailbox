@@ -8,7 +8,7 @@ import { stateOf, withState } from "./state";
 
 type FileFields = { attachments: string; inlineImages: string | null };
 
-/** Every file of an imported email that is kept in the attachment store. */
+/** Every file of an email that is kept in the attachment store. */
 export function storedFiles(email: FileFields): EmailAttachment[] {
   return [...attachmentsFromJson(email.attachments), ...attachmentsFromJson(email.inlineImages ?? "[]")].filter(
     (item) => item.file,
@@ -23,6 +23,11 @@ export function resolveInlineImages(html: string | null, emailId: string, inline
     const id = images.get(cidKey(raw));
     return id ? `${before}/api/attachments/${emailId}/${id}` : match;
   });
+}
+
+/** Content ids of the images the HTML shows. */
+export function shownImages(html: string | null): Set<string> {
+  return new Set([...(html ?? "").matchAll(/["'(]\s*cid:([^"')\s>]+)/gi)].map((match) => cidKey(match[1])));
 }
 
 /** Normalize a content id from HTML or a MIME header for comparison. */

@@ -60,5 +60,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image).*)"],
+  // Requests passing through here are cut off at 10 MB, so local file uploads skip it;
+  // that route checks the session itself.
+  matcher: ["/((?!_next/static|_next/image|api/uploads/).*)"],
 };

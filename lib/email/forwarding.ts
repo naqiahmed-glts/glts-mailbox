@@ -6,7 +6,8 @@ import { accounts, emails, type Account } from "@/lib/db/schema";
 import { getResend } from "@/lib/resend";
 import { escapeHtml } from "@/lib/signature-templates";
 import { parseSender, senderLabel } from "@/lib/utils";
-import { originalAttachments } from "./send";
+import { cidKey } from "./queries";
+import { originalAttachments, toResend } from "./send";
 
 // Per-mailbox forwarding of new mail to an outside address the user confirmed
 // with a 6-digit code (like Gmail). The forward is built from the stored copy:
@@ -203,6 +204,8 @@ export async function forwardNewEmail(emailId: string, now = new Date()): Promis
 
   try {
     const attachments = await originalAttachments(email, undefined);
+    // The images are attached under their normalized ids.
+    const html = email.html?.replace(/(["'(]\s*cid:)([^"')\s>]+)/gi, (_match, before: string, id: string) => before + cidKey(id));
     const sender = parseSender(email.from);
     // Display name only; mail must come from our own domain (SPF/DMARC).
     const fromName = `${senderLabel(email.from).replace(/["<>\\]/g, "")} via GLTS`;
@@ -215,9 +218,9 @@ export async function forwardNewEmail(emailId: string, now = new Date()): Promis
           to: account.forwardTo as string,
           replyTo: sender.address,
           subject: email.subject || "(no subject)",
-          html: `${banner}${email.html ?? (email.text ? `<pre style="white-space:pre-wrap;font-family:inherit;">${escapeHtml(email.text)}</pre>` : "")}`,
+          html: `${banner}${html ?? (email.text ? `<pre style="white-space:pre-wrap;font-family:inherit;">${escapeHtml(email.text)}</pre>` : "")}`,
           text: email.text ? `Forwarded from ${account.email} · Originally from ${email.from}\n\n${email.text}` : undefined,
-          attachments: attachments.length > 0 ? attachments : undefined,
+          attachments: toResend(attachments),
         },
         // Same key on a retry, so Resend never delivers the same forward twice.
         { idempotencyKey: `forward/${email.id}/${account.id}` },

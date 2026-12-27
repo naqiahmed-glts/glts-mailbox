@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { readAttachmentFile } from "@/lib/email/attachment-store";
+import { fileKey, readAttachmentFile } from "@/lib/email/attachment-store";
+import { getFileStorage } from "@/lib/email/file-storage";
 import { getMailboxEmail, storedFiles } from "@/lib/email/queries";
 import { getCurrentAccount, unauthorized } from "@/lib/session";
 
@@ -16,15 +17,30 @@ export async function GET(_request: Request, context: RouteContext) {
 
   const email = await getMailboxEmail(emailId, account.email);
   const file = email && storedFiles(email).find((item) => item.id === fileId);
-  const content = file?.file ? await readAttachmentFile(file.file) : null;
-  if (!file || !content) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
+  if (!file?.file) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
 
   const inline = INLINE_TYPES.has(file.contentType);
   const name = encodeURIComponent(file.filename ?? "attachment").replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+  const contentType = inline ? file.contentType : "application/octet-stream";
+  const disposition = `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`;
+
+  // Online, the browser fetches the file from the storage with a link that lasts 5
+  // minutes: Vercel can't send responses over 4.5 MB.
+  const { links } = getFileStorage();
+  if (links) {
+    const url = await links.download(fileKey(file.file), { contentType, disposition });
+    return new Response(null, {
+      status: 302,
+      headers: { Location: url, "Cache-Control": "private, max-age=120", "Referrer-Policy": "no-referrer" },
+    });
+  }
+
+  const content = await readAttachmentFile(file.file);
+  if (!content) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
   return new Response(new Uint8Array(content), {
     headers: {
-      "Content-Type": inline ? file.contentType : "application/octet-stream",
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`,
+      "Content-Type": contentType,
+      "Content-Disposition": disposition,
       "Content-Length": String(content.byteLength),
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "X-Content-Type-Options": "nosniff",

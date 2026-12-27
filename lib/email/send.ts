@@ -1,7 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { emails, type EmailAttachment } from "@/lib/db/schema";
-import type { OutgoingAttachment } from "@/lib/outgoing-attachments";
 import { getResend } from "@/lib/resend";
 import {
   buildReferences,
@@ -19,6 +18,7 @@ import { attachmentsFromJson } from "@/lib/attachments";
 import { readAttachmentFile } from "./attachment-store";
 import { bareAddress, computeMailboxes, inMailbox } from "./mailboxes";
 import { markEmailRead } from "./state";
+import type { LoadedAttachment } from "./uploads";
 
 /** The mailbox an email is sent from. The From address is always the account's own. */
 export type Sender = {
@@ -39,27 +39,56 @@ type SendEmailInput = {
   idempotencyKey?: string;
   messageId?: string;
   includeSignature?: boolean;
-  /** Files uploaded by the user (already validated). */
-  attachments?: OutgoingAttachment[];
+  /** Files uploaded by the user (see uploads.ts). */
+  attachments?: LoadedAttachment[];
   /** Forward only: ids of the original email's attachments to include (default: all). */
   forwardAttachmentIds?: string[];
 };
 
-export type ResendAttachment = { filename: string; contentType: string; content?: string; path?: string };
+export type ResendAttachment = {
+  filename: string;
+  contentType: string;
+  content?: Buffer;
+  path?: string;
+  contentId?: string;
+  /** Our stored copy; not sent to Resend. */
+  file?: string;
+};
+
+/** Resend's limit for a whole email, after encoding the files (which adds a third). */
+const MAX_ENCODED_BYTES = 39 * 1024 * 1024;
+
+/** What Resend accepts; throws when the files are too big for one email. */
+export function toResend(attachments: ResendAttachment[]) {
+  const encoded = attachments.reduce((sum, item) => sum + ((item.content?.byteLength ?? 0) * 4) / 3, 0);
+  if (encoded > MAX_ENCODED_BYTES) throw new Error("The attachments are too large to send in one email");
+  if (attachments.length === 0) return undefined;
+  return attachments.map(({ filename, contentType, content, path, contentId }) => ({
+    filename,
+    contentType,
+    // Resend's library passes a Buffer on as is, which its API doesn't read.
+    content: content?.toString("base64"),
+    path,
+    contentId,
+  }));
+}
 
 /**
- * Attachments of a received email, with fresh download links from Resend (stored
- * links expire). Files of emails sent from the app aren't kept, so they can't be forwarded.
+ * Files of an email, from our own storage. Without `ids` (automatic forwarding) the
+ * images shown in the text are included. Mail whose files couldn't be stored yet
+ * falls back to fresh download links from Resend.
  */
 export async function originalAttachments(
   original: typeof emails.$inferSelect,
   ids: string[] | undefined,
 ): Promise<ResendAttachment[]> {
-  // Imported mail (received or sent): the files are in our own store.
-  const stored = attachmentsFromJson(original.attachments).filter((item) => item.file);
-  if (stored.length > 0) {
+  const files = [
+    ...attachmentsFromJson(original.attachments),
+    ...(ids ? [] : attachmentsFromJson(original.inlineImages ?? "[]")),
+  ];
+  if (files.length > 0 && files.every((item) => item.file)) {
     return Promise.all(
-      stored
+      files
         .filter((item) => !ids || ids.includes(item.id))
         .map(async (item) => {
           const content = await readAttachmentFile(item.file as string);
@@ -67,14 +96,16 @@ export async function originalAttachments(
           return {
             filename: item.filename ?? "attachment",
             contentType: item.contentType,
-            content: content.toString("base64"),
+            content,
+            contentId: item.contentId,
+            file: item.file,
           };
         }),
     );
   }
 
-  if (original.direction !== "inbound" || original.attachments === "[]") return [];
-  const { data, error } = await getResend().emails.receiving.attachments.list({ emailId: original.resendId });
+  if (original.direction !== "inbound" || files.length === 0) return [];
+  const { data, error } = await getResend().emails.receiving.attachments.list({ emailId: original.resendId, limit: 100 });
   if (error || !data) throw new Error(error?.message ?? "Couldn't load the original attachments");
   return data.data
     .filter((attachment) => !ids || ids.includes(attachment.id))
@@ -100,11 +131,7 @@ export async function sendEmail(input: SendEmailInput) {
   let inReplyTo: string | undefined;
   let references: string | undefined;
   let originalEmailId: string | undefined;
-  const attachments: ResendAttachment[] = (input.attachments ?? []).map((file) => ({
-    filename: file.filename,
-    contentType: file.contentType,
-    content: file.content,
-  }));
+  const attachments: ResendAttachment[] = [...(input.attachments ?? [])];
 
   if (input.replyToEmailId) {
     const original = await db.query.emails.findFirst({
@@ -166,7 +193,7 @@ export async function sendEmail(input: SendEmailInput) {
     subject,
     html: bodyHtml,
     headers,
-    attachments: attachments.length > 0 ? attachments : undefined,
+    attachments: toResend(attachments),
   }, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined);
 
   if (error || !data) {
@@ -194,12 +221,12 @@ export async function sendEmail(input: SendEmailInput) {
     html: bodyHtml,
     text: null,
     snippet: makeSnippet(bodyHtml, null),
-    // Names only: file contents aren't stored, so sent attachments show without a download link.
     attachments: JSON.stringify(
       attachments.map((file): EmailAttachment => ({
         id: crypto.randomUUID(),
         filename: file.filename,
         contentType: file.contentType,
+        file: file.file,
       })),
     ),
     isRead: true,

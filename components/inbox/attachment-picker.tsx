@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Tooltip, iconButtonClass } from "@/components/ui/tooltip";
 import { attachmentLabel } from "@/lib/attachments";
 import {
@@ -11,24 +11,80 @@ import {
   type OutgoingAttachment,
 } from "@/lib/outgoing-attachments";
 
-type PickedFile = OutgoingAttachment & { id: string; size: number };
+type PickedFile = {
+  /** Local id; the upload gets its own once it starts. */
+  id: string;
+  uploadId: string | null;
+  filename: string;
+  contentType: string;
+  size: number;
+  /** 0–100 while uploading. */
+  progress: number;
+};
 
-function readAsBase64(file: File): Promise<string> {
+/** PUT with progress, which fetch can't report. */
+function putFile(url: string, file: File, onProgress: (percent: number) => void, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
-    reader.onerror = () => reject(reader.error ?? new Error("Couldn't read file"));
-    reader.readAsDataURL(file);
+    const request = new XMLHttpRequest();
+    request.open("PUT", url);
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(Math.floor((event.loaded / event.total) * 100));
+    };
+    request.onload = () => (request.status < 300 ? resolve() : reject(new Error(`Upload failed (${request.status})`)));
+    request.onerror = () => reject(new Error("Upload failed"));
+    request.onabort = () => reject(new Error("Upload cancelled"));
+    signal.addEventListener("abort", () => request.abort());
+    if (signal.aborted) return reject(new Error("Upload cancelled"));
+    request.send(file);
   });
 }
 
-/** Files picked for an outgoing email, kept within the 3 MB total. */
+async function uploadFile(file: File, onProgress: (percent: number) => void, signal: AbortSignal): Promise<string> {
+  const response = await fetch("/api/uploads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ size: file.size }),
+    signal,
+  });
+  if (!response.ok) throw new Error("Upload failed");
+  const { id, url } = (await response.json()) as { id: string; url: string };
+  await putFile(url, file, onProgress, signal);
+  return id;
+}
+
+/** Files picked for an outgoing email. They upload as soon as they are picked. */
 export function useAttachments() {
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [error, setError] = useState("");
+  const uploads = useRef(new Map<string, AbortController>());
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  const uploading = files.some((file) => !file.uploadId);
 
-  async function add(list: FileList | File[]) {
+  useEffect(() => {
+    const running = uploads.current;
+    return () => running.forEach((upload) => upload.abort());
+  }, []);
+
+  function update(id: string, change: Partial<PickedFile>) {
+    setFiles((current) => current.map((file) => (file.id === id ? { ...file, ...change } : file)));
+  }
+
+  async function start(id: string, file: File) {
+    const upload = new AbortController();
+    uploads.current.set(id, upload);
+    try {
+      update(id, { uploadId: await uploadFile(file, (progress) => update(id, { progress }), upload.signal) });
+    } catch {
+      if (upload.signal.aborted) return;
+      setFiles((current) => current.filter((item) => item.id !== id));
+      setError(`Couldn't upload ${cleanFilename(file.name)}. Attach it again to retry.`);
+    } finally {
+      uploads.current.delete(id);
+    }
+  }
+
+  function add(list: FileList | File[]) {
     const picked = Array.from(list);
     if (picked.length === 0) return;
     setError("");
@@ -45,40 +101,40 @@ export function useAttachments() {
       return;
     }
 
-    try {
-      const read = await Promise.all(
-        picked.map(async (file) => ({
-          id: crypto.randomUUID(),
-          filename: cleanFilename(file.name),
-          contentType: file.type || "application/octet-stream",
-          content: await readAsBase64(file),
-          size: file.size,
-        })),
-      );
-      setFiles((current) => [...current, ...read]);
-    } catch {
-      setError("Couldn't read one of the files");
-    }
+    const added = picked.map((file) => ({ id: crypto.randomUUID(), file }));
+    setFiles((current) => [
+      ...current,
+      ...added.map(({ id, file }) => ({
+        id,
+        uploadId: null,
+        filename: cleanFilename(file.name),
+        contentType: file.type || "application/octet-stream",
+        size: file.size,
+        progress: 0,
+      })),
+    ]);
+    for (const { id, file } of added) void start(id, file);
   }
 
   function remove(id: string) {
+    uploads.current.get(id)?.abort();
     setFiles((current) => current.filter((file) => file.id !== id));
     setError("");
   }
 
-  function clear() {
-    setFiles([]);
-    setError("");
-  }
-
-  /** Payload for /api/emails/send. */
-  const payload: OutgoingAttachment[] = files.map(({ filename, contentType, content }) => ({
+  /** Payload for /api/emails/send; complete once `uploading` is false. */
+  const payload: OutgoingAttachment[] = files.flatMap(({ uploadId, filename, contentType }) =>
+    uploadId ? [{ id: uploadId, filename, contentType }] : [],
+  );
+  const chips = files.map(({ id, uploadId, filename, contentType, size, progress }) => ({
+    id,
     filename,
     contentType,
-    content,
+    detail: uploadId ? formatBytes(size) : `Uploading ${progress}%`,
   }));
+  const summary = files.length > 0 ? `${formatBytes(totalBytes)} of ${formatBytes(MAX_ATTACHMENT_BYTES)} · ` : "";
 
-  return { files, totalBytes, error, add, remove, clear, payload };
+  return { files, chips, summary, uploading, error, add, remove, payload };
 }
 
 const paperclip = (
